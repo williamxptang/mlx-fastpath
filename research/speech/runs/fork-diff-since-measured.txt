@@ -1,0 +1,106 @@
+# What changed in the fork after the measured state (q1 quality run and d3b/q1 speed runs: Breeze 091c484 with ggml f937cae)
+# up to the shipped state (Breeze 8d3db28 with ggml d5bf3ae). Produced by git diff on PC-02, 2026-12-09.
+## ggml f937cae..d5bf3ae (the kernel files are not in this list: byte-identical)
+ include/ggml.h | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+diff --git a/include/ggml.h b/include/ggml.h
+index 74b3e09..d79fb87 100644
+--- a/include/ggml.h
++++ b/include/ggml.h
+@@ -1329,8 +1329,6 @@ extern "C" {
+             struct ggml_context * ctx,
+             struct ggml_tensor  * a);
+ 
+-    // A: n columns, r rows,
+-    // B: n columns, r rows,
+     // Breeze-TTS-2.cpp fork (fp-speech): one kernel for the attention of a small decoder layer.
+     // qkv: [head_dim*(n_head + 2*n_kv_head), n] f32, each column q | k | v of one token; tokens are ordered by position,
+     // then branch: token t is at position start + t/rows of branch t%rows. Rotates q and k (NEOX, frequency factors ff,
+@@ -1350,6 +1348,8 @@ extern "C" {
+             float                 scale,
+             float                 freq_base);
+ 
++    // A: n columns, r rows,
++    // B: n columns, r rows,
+     GGML_API struct ggml_tensor * ggml_glu_split(
+             struct ggml_context * ctx,
+              struct ggml_tensor * a,
+## Breeze 091c484..8d3db28, library code only (tests/depth_replay.cpp also changed: the test, not the program)
+ include/breeze/depth_decoder.h |  4 ++--
+ src/depth_decoder.cpp          | 28 ++++++++++++++++++++++++++--
+ 2 files changed, 28 insertions(+), 4 deletions(-)
+diff --git a/include/breeze/depth_decoder.h b/include/breeze/depth_decoder.h
+index 6e7092a..1e205c4 100644
+--- a/include/breeze/depth_decoder.h
++++ b/include/breeze/depth_decoder.h
+@@ -20,8 +20,8 @@ struct DepthStep {
+ 
+ // how the fused frame graph computes each layer's attention (fp-speech); from_env() reads the switches
+ //   BREEZE_DEPTH_QKV=1  q, k and v from one matvec over the stacked weights
+-//   BREEZE_DEPTH_ATTN=1 rotation, cache write and attention in one kernel (GGML_OP_DEPTH_ATTN; CUDA only, implies the
+-//                       stacked weights; ignored on other backends)
++//   BREEZE_DEPTH_ATTN=1 rotation, cache write and attention in one kernel (GGML_OP_DEPTH_ATTN; implies the stacked
++//                       weights; ignored where the backend cannot run the op for this model's shape: only CUDA can)
+ struct DepthOptions {
+     bool merged_qkv = false;
+     bool one_attn = false;
+diff --git a/src/depth_decoder.cpp b/src/depth_decoder.cpp
+index 355ba31..beec720 100644
+--- a/src/depth_decoder.cpp
++++ b/src/depth_decoder.cpp
+@@ -26,6 +26,23 @@ DepthOptions DepthOptions::from_env() {
+     return o;
+ }
+ 
++// whether the backend can run GGML_OP_DEPTH_ATTN for this model's depth decoder (asked with a dummy node)
++static bool backend_runs_depth_attn(BreezeModel & m) {
++    const DepthConfig & c = m.cfg.dd;
++    const int nc = m.cfg.num_codebooks;
++    ggml_init_params p{ ggml_tensor_overhead() * 8, nullptr, true };
++    ggml_context * ctx = ggml_init(p);
++    ggml_tensor * qkv = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, (int64_t) c.head_dim * (c.n_head + 2 * c.n_kv_head), 2);
++    ggml_tensor * ff = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, c.head_dim / 2);
++    ggml_tensor * kc = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, c.head_dim, c.n_kv_head, nc + 1);
++    ggml_tensor * vc = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, c.head_dim, c.n_kv_head, nc + 1);
++    // the last step attends over the most positions (nc), the kernel caps the keys it holds
++    ggml_tensor * op = ggml_depth_attn(ctx, qkv, ff, kc, vc, c.n_head, c.n_kv_head, 1, nc - 1, 1.0f, c.rope_theta);
++    const bool ok = ggml_backend_supports_op(m.backend.backend, op);
++    ggml_free(ctx);
++    return ok;
++}
++
+ DepthFused::~DepthFused() {
+     if (kv_buf) ggml_backend_buffer_free(kv_buf);
+     if (kv_ctx) ggml_free(kv_ctx);
+@@ -65,7 +82,7 @@ void DepthRunner::init(BreezeModel & m, int n_branches, const DepthOptions & opt
+     free();
+     n_branch = n_branches;
+     opt = options;
+-    opt.one_attn = opt.one_attn && m.backend.is_gpu;
++    opt.one_attn = opt.one_attn && backend_runs_depth_attn(m);
+     opt.merged_qkv = opt.merged_qkv || opt.one_attn;
+     const DepthConfig & c = m.cfg.dd;
+     const int nc = m.cfg.num_codebooks;
+@@ -114,6 +131,13 @@ static void merge_qkv(BreezeModel & m, DepthRunner & r) {
+         r.wqkv.push_back(ggml_new_tensor_2d(r.wqkv_ctx, parts[0]->type, parts[0]->ne[0], rows));
+     }
+     r.wqkv_buf = ggml_backend_alloc_ctx_tensors(r.wqkv_ctx, m.backend.backend);
++    if (!r.wqkv_buf) {
++        // no room for the stacked copy: keep the three matvecs
++        r.wqkv.clear();
++        ggml_free(r.wqkv_ctx);
++        r.wqkv_ctx = nullptr;
++        return;
++    }
+     std::vector<uint8_t> bytes;
+     for (int il = 0; il < c.n_layer; il++) {
+         size_t off = 0;
+@@ -337,7 +361,7 @@ static std::unique_ptr<DepthFused> build_depth_fused(BreezeModel & m, DepthRunne
+     f->codes = codes;
+     g.prepare(m.backend, codes);
+     // BREEZE_GRAPH_STATS=1: how many nodes of each op the frame graph runs (views and reshapes launch nothing)
+-    if (std::getenv("BREEZE_GRAPH_STATS")) {
++    if (env_on("BREEZE_GRAPH_STATS")) {
+         std::map<std::string, int> n_op;
+         int n_compute = 0;
+         for (int i = 0; i < ggml_graph_n_nodes(g.gf); i++) {

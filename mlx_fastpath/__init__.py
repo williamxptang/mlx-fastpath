@@ -12,6 +12,7 @@ from .ar import generate_ar
 from .apply import apply, generate, generate_ngram, recommended, remove
 from .guard import MemoryGuard
 from .load import load
+from .prompt_cache import PromptCache
 
-__all__ = ["__version__", "MemoryGuard", "apply", "generate", "generate_ar", "generate_ngram", "load", "recommended",
+__all__ = ["__version__", "MemoryGuard", "PromptCache", "apply", "generate", "generate_ar", "generate_ngram", "load", "recommended",
            "remove"]

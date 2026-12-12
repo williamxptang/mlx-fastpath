@@ -47,3 +47,35 @@ def test_fast_decode_is_fast_and_correct():
     floor = SPEED_FLOOR_TOK_S.get(Path(MODEL).name)
     if floor is not None:
         assert st.decode_tok_s >= floor, st.decode_tok_s
+
+
+def test_prompt_cache_answers_a_repeated_long_prompt_at_once():
+    """A repeated 16k prompt is taken from the PromptCache (from the end of the last turn: only the generation prompt is
+    prefilled again, under 1 s) and gives the same text as the first cached run (cached vs cached: against the uncached
+    run the text can split at bf16 near-ties, measured in research/prompt_cache); the cache stays within its budget and
+    nothing swaps."""
+    import mlx_fastpath as fp
+    mlx_limit, max_footprint, min_free = caps(MODEL)
+    budget = 1 << 30
+    guard = fp.MemoryGuard(min_free_gb=min_free + 1, max_footprint_gb=max_footprint + 1).__enter__()  # + the cache
+    try:
+        engine = fp.load(MODEL, memory_limit_gb=mlx_limit + 1)
+        assert fp.apply()
+        tok = engine.tokenizer
+        filler = (Path(__file__).resolve().parent.parent / "research/kmic68/research/261118-transferable-ideas/report.md").read_text()
+        body = tok.decode(tok.encode(filler * 16)[:16000])
+        ids = tok.encode(tok.apply_chat_template([{"role": "user", "content": body + "\n\nSummarize this in 3 bullets."}],
+                                                 tokenize=False, add_generation_prompt=True, enable_thinking=False))
+        pc = fp.PromptCache(max_bytes=budget)
+        first = fp.generate(engine, ids, max_tokens=64, cache=pc)
+        again = fp.generate(engine, ids, max_tokens=64, cache=pc)
+    finally:
+        fp.remove()
+        guard.__exit__(None, None, None)
+    print(f"\n[slow] {Path(MODEL).name}: prefill {first.prefill_time_s:.2f} s -> {again.prefill_time_s:.3f} s, "
+          f"cache {pc.nbytes / 2**20:.0f} MB in {len(pc)} entries, {guard.report()}")
+    assert guard.report()["swap_growth_gb"] <= 0.0625, "swap grew"
+    assert 0 < len(ids) - again.cached_tokens < pc.min_tokens
+    assert again.text == first.text and len(set(first.text.split())) > 10
+    assert again.prefill_time_s < 1.0 < first.prefill_time_s
+    assert 0 < pc.nbytes <= budget

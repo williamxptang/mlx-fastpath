@@ -1,0 +1,33 @@
+#!/bin/bash
+# usage: qwen4-mode fast | lite | status
+#   fast: pinned experts, 3 slots, fastest, ~3 GB RAM free (<pc>/EVO/llama.cpp/server/qwen4-fast.sh)
+#   lite: 4 slots, ~15-17 GiB RAM free; experts stay in RAM while it is free and are re-read from the SSD only when
+#         another program needs the RAM; the most used 11 GiB are locked and never leave (<pc>/EVO/llama.cpp/server/qwen4-lite.sh)
+# (v0.4.29, owner 2026-12-09: "remove the lean, and rename medium to be 'lite'")
+# Restarts qwen4-server (:8080) with the same limits (MemoryMax 26 GiB, no swap; LimitMEMLOCK infinity for lite's
+# expert lock), waits until it answers, saves the unit to <pc>/EVO/llama.cpp/server/qwen4-server.unit.txt and prints the status. The
+# server is down while it switches.
+set -u
+status() {
+  local exe mode
+  exe=$(systemctl show -p ExecStart --value qwen4-server 2>/dev/null)
+  case "$exe" in *qwen4-fast.sh*) mode=fast;; *qwen4-lite.sh*) mode=lite;; "") mode="not running";; *) mode="other";; esac
+  echo "mode: $mode ($(systemctl is-active qwen4-server)), health: $(curl -s -m 5 localhost:8080/health || echo none)"
+  free -m | awk '/^Mem:/ {print "RAM available " $7 " MiB"} /^Swap:/ {print "swap used " $3 " MiB"}'
+  echo "VRAM $(nvidia-smi --query-gpu=memory.used --format=csv,noheader)"
+}
+case "${1:-status}" in
+  status) status; exit 0;;
+  fast|lite) S=<pc>/EVO/llama.cpp/server/qwen4-$1.sh;;
+  *) sed -n 2,5p "$0"; exit 2;;
+esac
+sudo systemctl stop qwen4-server 2>/dev/null; sudo systemctl reset-failed qwen4-server 2>/dev/null; sleep 3
+sudo systemd-run --quiet --unit qwen4-server --uid "$USER" --gid "$USER" -p MemoryMax=27917287424 \
+  -p MemorySwapMax=0 -p LimitMEMLOCK=infinity "$S" || exit 1
+echo "starting $1 ..."
+for i in $(seq 1 900); do
+  curl -sf localhost:8080/health >/dev/null && { systemctl cat qwen4-server > <pc>/EVO/llama.cpp/server/qwen4-server.unit.txt; status; exit 0; }
+  systemctl is-active -q qwen4-server || { echo "qwen4-server stopped while starting:"; journalctl -u qwen4-server -n 5 --no-pager -o cat; exit 1; }
+  sleep 1
+done
+echo "not healthy after 900 s"; exit 1

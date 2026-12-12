@@ -1,0 +1,346 @@
+From d5bf3aed9140913fc89da9b091eafabad07454fd Mon Sep 17 00:00:00 2001
+From: WilliamXP <238735355+williamxptang@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 22:28:46 +0800
+Subject: [PATCH] GGML_OP_DEPTH_ATTN: rotation, cache write and attention of a
+ small decoder layer in one CUDA kernel (Breeze-TTS-2.cpp fork)
+
+---
+ include/ggml.h               |  21 ++++++
+ src/ggml-cpu/ggml-cpu.c      |   4 ++
+ src/ggml-cpu/ggml-cpu.cpp    |   4 ++
+ src/ggml-cuda/depth-attn.cu  | 132 +++++++++++++++++++++++++++++++++++
+ src/ggml-cuda/depth-attn.cuh |   5 ++
+ src/ggml-cuda/ggml-cuda.cu   |   6 ++
+ src/ggml.c                   |  47 ++++++++++++-
+ 7 files changed, 217 insertions(+), 2 deletions(-)
+ create mode 100644 src/ggml-cuda/depth-attn.cu
+ create mode 100644 src/ggml-cuda/depth-attn.cuh
+
+diff --git a/include/ggml.h b/include/ggml.h
+index 5f6774a..d79fb87 100644
+--- a/include/ggml.h
++++ b/include/ggml.h
+@@ -590,6 +590,8 @@ extern "C" {
+ 
+         GGML_OP_GLU,
+ 
++        GGML_OP_DEPTH_ATTN, // Breeze-TTS-2.cpp fork: see ggml_depth_attn
++
+         GGML_OP_COUNT,
+     };
+ 
+@@ -1327,6 +1329,25 @@ extern "C" {
+             struct ggml_context * ctx,
+             struct ggml_tensor  * a);
+ 
++    // Breeze-TTS-2.cpp fork (fp-speech): one kernel for the attention of a small decoder layer.
++    // qkv: [head_dim*(n_head + 2*n_kv_head), n] f32, each column q | k | v of one token; tokens are ordered by position,
++    // then branch: token t is at position start + t/rows of branch t%rows. Rotates q and k (NEOX, frequency factors ff,
++    // base freq_base), writes this step's k and v into kc and vc ([head_dim, n_kv_head, >= (start + n/rows)*rows] f32,
++    // entry p*rows + b) and attends each token over the keys of its branch at positions <= its own (earlier positions
++    // from kc and vc). Returns [head_dim*n_head, n]. kc and vc are written as a side effect: later steps read them.
++    GGML_API struct ggml_tensor * ggml_depth_attn(
++            struct ggml_context * ctx,
++            struct ggml_tensor  * qkv,
++            struct ggml_tensor  * ff,
++            struct ggml_tensor  * kc,
++            struct ggml_tensor  * vc,
++            int                   n_head,
++            int                   n_kv_head,
++            int                   rows,
++            int                   start,
++            float                 scale,
++            float                 freq_base);
++
+     // A: n columns, r rows,
+     // B: n columns, r rows,
+     GGML_API struct ggml_tensor * ggml_glu_split(
+diff --git a/src/ggml-cpu/ggml-cpu.c b/src/ggml-cpu/ggml-cpu.c
+index 87ac0a7..c6ba056 100644
+--- a/src/ggml-cpu/ggml-cpu.c
++++ b/src/ggml-cpu/ggml-cpu.c
+@@ -2032,6 +2032,10 @@ static void ggml_compute_forward(struct ggml_compute_params * params, struct ggm
+             {
+                 ggml_compute_forward_glu(params, tensor);
+             } break;
++        case GGML_OP_DEPTH_ATTN:
++            {
++                GGML_ABORT("GGML_OP_DEPTH_ATTN runs on CUDA only");
++            }
+         case GGML_OP_GET_REL_POS:
+             {
+                 ggml_compute_forward_get_rel_pos(params, tensor);
+diff --git a/src/ggml-cpu/ggml-cpu.cpp b/src/ggml-cpu/ggml-cpu.cpp
+index 8cece71..1a37b79 100644
+--- a/src/ggml-cpu/ggml-cpu.cpp
++++ b/src/ggml-cpu/ggml-cpu.cpp
+@@ -429,6 +429,10 @@ static bool ggml_backend_cpu_device_supports_op(ggml_backend_dev_t dev, const st
+         return true;
+     }
+ 
++    if (op->op == GGML_OP_DEPTH_ATTN) {
++        return false; // CUDA only (Breeze-TTS-2.cpp fork)
++    }
++
+     // check extra buffer types
+     // note: only the first sources are checked for extra buffer types to reduce overhead, increase if necessary
+     for (int i = 0; i < 4; i++) {
+diff --git a/src/ggml-cuda/depth-attn.cu b/src/ggml-cuda/depth-attn.cu
+new file mode 100644
+index 0000000..81ad053
+--- /dev/null
++++ b/src/ggml-cuda/depth-attn.cu
+@@ -0,0 +1,132 @@
++// Breeze-TTS-2.cpp fork (fp-speech): GGML_OP_DEPTH_ATTN, see ggml_depth_attn in ggml.h.
++// One block per (head, token), one thread per element of a head. Per block: rotate q, write the token's k and v into
++// the cache (one block per kv head does it), then attend over the branch's keys at positions <= the token's own:
++// earlier positions from the cache, this step's from qkv (rotated again here, so no block waits for another).
++#include "depth-attn.cuh"
++
++#define DEPTH_ATTN_MAX_KEYS 64
++
++// NEOX rotation of element d of a head x at position pos, as ggml's rope with freq factors, ext_factor 0,
++// freq_scale 1 and attn_factor 1 computes it
++static __device__ __forceinline__ float depth_rope(const float * x, int d, int half, float pos,
++                                                   float theta_scale, const float * ff) {
++    const int i = d < half ? d : d - half;
++    const float theta = pos * powf(theta_scale, (float) i) / ff[i];
++    const float c = cosf(theta);
++    const float s = sinf(theta);
++    const float x0 = x[i];
++    const float x1 = x[i + half];
++    return d < half ? x0*c - x1*s : x0*s + x1*c;
++}
++
++static __device__ __forceinline__ float depth_block_sum(float v, float * red) {
++    v = warp_reduce_sum(v);
++    const int warp = threadIdx.x / WARP_SIZE;
++    const int lane = threadIdx.x % WARP_SIZE;
++    if (lane == 0) {
++        red[warp] = v;
++    }
++    __syncthreads();
++    const int n_warps = (blockDim.x + WARP_SIZE - 1) / WARP_SIZE;
++    float sum = 0.0f;
++    for (int w = 0; w < n_warps; w++) {
++        sum += red[w];
++    }
++    __syncthreads();
++    return sum;
++}
++
++static __global__ void depth_attn_f32(const float * qkv, const float * ff, float * kc, float * vc, float * dst,
++                                      const int hd, const int n_head, const int n_kv_head, const int rows,
++                                      const int start, const float scale, const float theta_scale) {
++    const int h = blockIdx.x;
++    const int t = blockIdx.y;
++    const int d = threadIdx.x;
++    const int half = hd / 2;
++    const int group = n_head / n_kv_head;
++    const int g = h / group;
++    const int stride = hd * (n_head + 2*n_kv_head);
++    const int pos = start + t / rows;
++    const int b = t % rows;
++
++    __shared__ float red[32];
++    __shared__ float score[DEPTH_ATTN_MAX_KEYS];
++
++    const float * col = qkv + (size_t) t * stride;
++    const float q = depth_rope(col + h*hd, d, half, (float) pos, theta_scale, ff);
++
++    if (h % group == 0) {
++        const size_t at = ((size_t) (start*rows + t) * n_kv_head + g) * hd + d;
++        kc[at] = depth_rope(col + (n_head + g)*hd, d, half, (float) pos, theta_scale, ff);
++        vc[at] = col[(n_head + n_kv_head + g)*hd + d];
++    }
++
++    const int n_keys = pos + 1;
++    for (int p = 0; p < n_keys; p++) {
++        float k;
++        if (p < start) {
++            k = kc[((size_t) (p*rows + b) * n_kv_head + g) * hd + d];
++        } else {
++            const float * kcol = qkv + (size_t) ((p - start)*rows + b) * stride;
++            k = depth_rope(kcol + (n_head + g)*hd, d, half, (float) p, theta_scale, ff);
++        }
++        const float s = depth_block_sum(q*k, red);
++        if (d == 0) {
++            score[p] = s * scale;
++        }
++    }
++    __syncthreads();
++
++    float mx = -INFINITY;
++    for (int p = 0; p < n_keys; p++) {
++        mx = fmaxf(mx, score[p]);
++    }
++    float sum = 0.0f;
++    for (int p = 0; p < n_keys; p++) {
++        sum += expf(score[p] - mx);
++    }
++    float acc = 0.0f;
++    for (int p = 0; p < n_keys; p++) {
++        float v;
++        if (p < start) {
++            v = vc[((size_t) (p*rows + b) * n_kv_head + g) * hd + d];
++        } else {
++            v = qkv[(size_t) ((p - start)*rows + b) * stride + (n_head + n_kv_head + g)*hd + d];
++        }
++        acc += expf(score[p] - mx) * v;
++    }
++    dst[(size_t) t * n_head * hd + h*hd + d] = acc / sum;
++}
++
++bool ggml_cuda_depth_attn_supported(const ggml_tensor * op) {
++    const ggml_tensor * qkv = op->src[0];
++    const ggml_tensor * kc  = op->src[2];
++    const int rows  = ggml_get_op_params_i32(op, 2);
++    const int start = ggml_get_op_params_i32(op, 3);
++    return qkv->type == GGML_TYPE_F32 && kc->ne[0] <= 1024 && kc->ne[0] % WARP_SIZE == 0 &&
++           start + qkv->ne[1] / rows <= DEPTH_ATTN_MAX_KEYS;
++}
++
++void ggml_cuda_op_depth_attn(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
++    const ggml_tensor * qkv = dst->src[0];
++    const ggml_tensor * ff  = dst->src[1];
++    ggml_tensor * kc = dst->src[2];
++    ggml_tensor * vc = dst->src[3];
++
++    const int   n_head    = ggml_get_op_params_i32(dst, 0);
++    const int   n_kv_head = ggml_get_op_params_i32(dst, 1);
++    const int   rows      = ggml_get_op_params_i32(dst, 2);
++    const int   start     = ggml_get_op_params_i32(dst, 3);
++    const float scale     = ggml_get_op_params_f32(dst, 4);
++    const float freq_base = ggml_get_op_params_f32(dst, 5);
++
++    const int hd = (int) kc->ne[0];
++    const int n  = (int) qkv->ne[1];
++    GGML_ASSERT(start + n / rows <= DEPTH_ATTN_MAX_KEYS);
++    const float theta_scale = powf(freq_base, -2.0f / hd);
++
++    const dim3 grid(n_head, n);
++    depth_attn_f32<<<grid, hd, 0, ctx.stream()>>>(
++        (const float *) qkv->data, (const float *) ff->data, (float *) kc->data, (float *) vc->data,
++        (float *) dst->data, hd, n_head, n_kv_head, rows, start, scale, theta_scale);
++}
+diff --git a/src/ggml-cuda/depth-attn.cuh b/src/ggml-cuda/depth-attn.cuh
+new file mode 100644
+index 0000000..c25e5a5
+--- /dev/null
++++ b/src/ggml-cuda/depth-attn.cuh
+@@ -0,0 +1,5 @@
++#include "common.cuh"
++
++// Breeze-TTS-2.cpp fork (fp-speech): GGML_OP_DEPTH_ATTN
++bool ggml_cuda_depth_attn_supported(const ggml_tensor * op);
++void ggml_cuda_op_depth_attn(ggml_backend_cuda_context & ctx, ggml_tensor * dst);
+diff --git a/src/ggml-cuda/ggml-cuda.cu b/src/ggml-cuda/ggml-cuda.cu
+index 2456f7d..00163af 100644
+--- a/src/ggml-cuda/ggml-cuda.cu
++++ b/src/ggml-cuda/ggml-cuda.cu
+@@ -55,6 +55,7 @@
+ #include "ggml-cuda/tsembd.cuh"
+ #include "ggml-cuda/topk-moe.cuh"
+ #include "ggml-cuda/unary.cuh"
++#include "ggml-cuda/depth-attn.cuh"
+ #include "ggml-cuda/upscale.cuh"
+ #include "ggml-cuda/wkv.cuh"
+ #include "ggml-cuda/gla.cuh"
+@@ -2357,6 +2358,9 @@ static bool ggml_cuda_compute_forward(ggml_backend_cuda_context & ctx, struct gg
+         case GGML_OP_FLASH_ATTN_EXT:
+             ggml_cuda_flash_attn_ext(ctx, dst);
+             break;
++        case GGML_OP_DEPTH_ATTN:
++            ggml_cuda_op_depth_attn(ctx, dst);
++            break;
+         case GGML_OP_CROSS_ENTROPY_LOSS:
+             ggml_cuda_cross_entropy_loss(ctx, dst);
+             break;
+@@ -5299,6 +5303,8 @@ static bool ggml_backend_cuda_device_supports_op(ggml_backend_dev_t dev, const g
+                 op->type == GGML_TYPE_F32;
+         case GGML_OP_FLASH_ATTN_EXT:
+             return ggml_cuda_flash_attn_ext_supported(dev_ctx->device, op);
++        case GGML_OP_DEPTH_ATTN:
++            return ggml_cuda_depth_attn_supported(op);
+         case GGML_OP_CROSS_ENTROPY_LOSS:
+         case GGML_OP_CROSS_ENTROPY_LOSS_BACK:
+         case GGML_OP_OPT_STEP_ADAMW:
+diff --git a/src/ggml.c b/src/ggml.c
+index e0b615c..dd5e216 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -1098,9 +1098,11 @@ static const char * GGML_OP_NAME[GGML_OP_COUNT] = {
+     "OPT_STEP_SGD",
+ 
+     "GLU",
++
++    "DEPTH_ATTN",
+ };
+ 
+-static_assert(GGML_OP_COUNT == 101, "GGML_OP_COUNT != 101");
++static_assert(GGML_OP_COUNT == 102, "GGML_OP_COUNT != 102");
+ 
+ static const char * GGML_OP_SYMBOL[GGML_OP_COUNT] = {
+     "none",
+@@ -1213,9 +1215,11 @@ static const char * GGML_OP_SYMBOL[GGML_OP_COUNT] = {
+     "sgd(x)",
+ 
+     "glu(x)",
++
++    "depth_attn(qkv)",
+ };
+ 
+-static_assert(GGML_OP_COUNT == 101, "GGML_OP_COUNT != 101");
++static_assert(GGML_OP_COUNT == 102, "GGML_OP_COUNT != 102");
+ 
+ static_assert(GGML_OP_POOL_COUNT == 2, "GGML_OP_POOL_COUNT != 2");
+ 
+@@ -2993,6 +2997,45 @@ struct ggml_tensor * ggml_glu(
+     return ggml_glu_impl(ctx, a, NULL, op, swapped);
+ }
+ 
++struct ggml_tensor * ggml_depth_attn(
++        struct ggml_context * ctx,
++        struct ggml_tensor  * qkv,
++        struct ggml_tensor  * ff,
++        struct ggml_tensor  * kc,
++        struct ggml_tensor  * vc,
++        int                   n_head,
++        int                   n_kv_head,
++        int                   rows,
++        int                   start,
++        float                 scale,
++        float                 freq_base) {
++    const int64_t hd = kc->ne[0];
++    const int64_t n  = qkv->ne[1];
++    GGML_ASSERT(qkv->type == GGML_TYPE_F32 && ggml_is_contiguous(qkv));
++    GGML_ASSERT(kc->type == GGML_TYPE_F32 && vc->type == GGML_TYPE_F32 && ff->type == GGML_TYPE_F32);
++    GGML_ASSERT(ggml_is_contiguous(kc) && ggml_is_contiguous(vc) && ggml_are_same_shape(kc, vc));
++    GGML_ASSERT(hd % 2 == 0 && ff->ne[0] >= hd/2);
++    GGML_ASSERT(kc->ne[1] == n_kv_head && n_kv_head > 0 && n_head % n_kv_head == 0);
++    GGML_ASSERT(qkv->ne[0] == hd*(n_head + 2*n_kv_head));
++    GGML_ASSERT(rows > 0 && n % rows == 0 && start >= 0 && (start + n/rows)*rows <= kc->ne[2]);
++
++    struct ggml_tensor * result = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, hd*n_head, n);
++    ggml_set_op_params_i32(result, 0, n_head);
++    ggml_set_op_params_i32(result, 1, n_kv_head);
++    ggml_set_op_params_i32(result, 2, rows);
++    ggml_set_op_params_i32(result, 3, start);
++    ggml_set_op_params_f32(result, 4, scale);
++    ggml_set_op_params_f32(result, 5, freq_base);
++
++    result->op     = GGML_OP_DEPTH_ATTN;
++    result->src[0] = qkv;
++    result->src[1] = ff;
++    result->src[2] = kc;
++    result->src[3] = vc;
++
++    return result;
++}
++
+ struct ggml_tensor * ggml_glu_split(
+         struct ggml_context * ctx,
+         struct ggml_tensor  * a,
+-- 
+2.53.0
+

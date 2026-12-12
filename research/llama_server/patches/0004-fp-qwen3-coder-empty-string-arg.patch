@@ -1,0 +1,104 @@
+From 58daae6579f75423c74992a529f17d3dbdac3eb3 Mon Sep 17 00:00:00 2001
+From: fastpath <238735355+williamxptang@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 10:05:49 +0800
+Subject: [PATCH] chat: an empty string argument no longer swallows the next
+ one in the qwen3-coder parser (Patch C, upstream #33772)
+
+Qwen4 tool calls go through the Qwen3-Coder XML parser. An empty string argument written as
+"<parameter=newString>\n</parameter>" consumed the following parameter: on PC-02, OpenCode-style edit calls
+(filePath, oldString, newString="" , replaceAll) came back as newString="</parameter>\n<parameter=replaceAll>\nTrue"
+in 4 of 10 runs. Upstream fix ggml-org/llama.cpp#33772 (merged 2026-12-07) with its test-chat case; the case
+fails on the old parser and the whole test-chat suite passes with the fix. Probe after the fix: 10 / 10.
+---
+ common/parsers/qwen3-coder.cpp | 10 ++++++----
+ tests/test-chat.cpp            | 33 +++++++++++++++++++++++++++++++++
+ 2 files changed, 39 insertions(+), 4 deletions(-)
+
+diff --git a/common/parsers/qwen3-coder.cpp b/common/parsers/qwen3-coder.cpp
+index 36fe391..500922f 100644
+--- a/common/parsers/qwen3-coder.cpp
++++ b/common/parsers/qwen3-coder.cpp
+@@ -106,8 +106,10 @@ common_chat_params common_chat_params_init_qwen3_coder(const common_chat_templat
+         // Tool call parser
+         if (has_tools && inputs.tool_choice != COMMON_CHAT_TOOL_CHOICE_NONE) {
+             auto arg_close  = p.tool_arg_close(p.literal("\n</parameter>\n"));
++            // The model may write an empty string with a single "\n"
++            auto arg_lead   = p.gbnf(p.peek(p.literal("\n</parameter>\n")) | p.literal("\n") | p.eps(), "");
+             auto arg_string = p.rule("xml-arg-string",
+-                p.through(p.tool_arg_string_value(p.until("\n</parameter>\n")), arg_close));
++                arg_lead + p.through(p.tool_arg_string_value(p.until("\n</parameter>\n")), arg_close));
+ 
+             auto min_calls = inputs.tool_choice == COMMON_CHAT_TOOL_CHOICE_REQUIRED ? 1 : 0;
+ 
+@@ -126,13 +128,13 @@ common_chat_params common_chat_params_init_qwen3_coder(const common_chat_templat
+                 foreach_parameter(function, [&](size_t param_index, const common_chat_schema_property & param, const common_chat_schema_document_ptr & doc) {
+                     auto rule_name = "tool-" + std::to_string(tool_index) + "-arg-" + std::to_string(param_index);
+ 
+-                    auto arg_open = p.tool_arg_open("<parameter=" + p.tool_arg_name(p.literal(param.name)) + ">\n");
++                    auto arg_open = p.tool_arg_open("<parameter=" + p.tool_arg_name(p.literal(param.name)) + ">");
+ 
+                     auto types = param.schema->value_types();
+ 
+                     auto arg_value = p.eps();
+                     if (!types.has(common_chat_schema::TYPE_STRING)) {
+-                        arg_value = p.tool_arg_json_value(p.schema(p.json(), rule_name + "-schema", doc, *param.schema)) + arg_close;
++                        arg_value = p.literal("\n") + p.tool_arg_json_value(p.schema(p.json(), rule_name + "-schema", doc, *param.schema)) + arg_close;
+                     } else if (types.is_only(common_chat_schema::TYPE_STRING)) {
+                         arg_value = arg_string;
+                     } else {
+@@ -154,7 +156,7 @@ common_chat_params common_chat_params_init_qwen3_coder(const common_chat_templat
+                         if (types.has(common_chat_schema::TYPE_NULL)) {
+                             json_value |= p.json_null();
+                         }
+-                        arg_value = p.gbnf(p.atomic(p.tool_arg_json_value(json_value) + arg_close) | arg_string, "xml-arg-string");
++                        arg_value = p.gbnf(p.atomic(p.literal("\n") + p.tool_arg_json_value(json_value) + arg_close) | arg_string, "xml-arg-string");
+                     }
+ 
+                     auto arg_rule = p.rule(rule_name, p.tool_arg(arg_open + arg_value));
+diff --git a/tests/test-chat.cpp b/tests/test-chat.cpp
+index b4f252b..ced03a0 100644
+--- a/tests/test-chat.cpp
++++ b/tests/test-chat.cpp
+@@ -2974,6 +2974,39 @@ static void test_template_output_peg_parsers(bool detailed_debug) {
+             })
+             .run();
+ 
++        // empty string value with a single newline must not consume the next parameter
++        tst.test(
++               "<tool_call>\n"
++               "<function=edit>\n"
++               "<parameter=filename>\nfoo.cpp\n</parameter>\n"
++               "<parameter=newString>\n</parameter>\n"
++               "<parameter=oldString>\nfoo\n</parameter>\n"
++               "</function>\n"
++               "</tool_call>")
++            .enable_thinking(false)
++            .reasoning_format(COMMON_REASONING_FORMAT_AUTO)
++            .tools({ edit_tool })
++            .expect_tool_calls({
++                { "edit", R"({"filename": "foo.cpp", "newString": "", "oldString": "foo"})", {} },
++            })
++            .run();
++
++        tst.test(
++               "<tool_call>\n"
++               "<function=edit>\n"
++               "<parameter=filename>\nfoo.cpp\n</parameter>\n"
++               "<parameter=newString>\n\n</parameter>\n"
++               "<parameter=oldString>\nfoo\n</parameter>\n"
++               "</function>\n"
++               "</tool_call>")
++            .enable_thinking(false)
++            .reasoning_format(COMMON_REASONING_FORMAT_AUTO)
++            .tools({ edit_tool })
++            .expect_tool_calls({
++                { "edit", R"({"filename": "foo.cpp", "newString": "", "oldString": "foo"})", {} },
++            })
++            .run();
++
+         tst.test(
+                "I need to output the invoice details in JSON</think>"
+                R"({"amount": 123.45, "date": "2025-12-03"})")
+-- 
+2.53.0
+

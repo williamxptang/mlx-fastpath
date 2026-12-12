@@ -1,0 +1,141 @@
+From fe37a3ec576d77c4f26ff074494ba01e39f44d66 Mon Sep 17 00:00:00 2001
+From: fastpath <238735355+williamxptang@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 11:57:00 +0800
+Subject: [PATCH] server: periodic checkpoints take natural batch starts, no
+ extra batches (Patch A2)
+
+--checkpoint-every N now places a checkpoint at the first prompt batch start at least N tokens past the
+previous checkpoint instead of breaking the batch at every multiple of N. With --cpu-moe every prompt ubatch
+costs ~0.65 s on Qwen4, so a forced break cost more than the checkpoint. The junction keeps its one break.
+Test: test_periodic_checkpoints_sit_on_batch_starts (fails on Patch A; 5 mutants caught).
+---
+ common/arg.cpp                                  |  3 ++-
+ common/common.h                                 |  3 ++-
+ tools/server/README.md                          |  2 +-
+ tools/server/server-context.cpp                 | 17 +++++++++++------
+ .../tests/unit/test_checkpoint_placement.py     | 14 ++++++++++++--
+ 5 files changed, 28 insertions(+), 11 deletions(-)
+
+diff --git a/common/arg.cpp b/common/arg.cpp
+index 9121cf5..e036316 100644
+--- a/common/arg.cpp
++++ b/common/arg.cpp
+@@ -1705,7 +1705,8 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
+     ).set_env("LLAMA_ARG_CHECKPOINT_MIN_SPACING_NT").set_examples({LLAMA_EXAMPLE_SERVER}));
+     add_opt(common_arg(
+         {"--checkpoint-every"}, "N",
+-        string_format("also create a context checkpoint every N prompt tokens, inside messages too "
++        string_format("also create a context checkpoint at the first prompt batch start at least N tokens past "
++            "the previous one, inside messages too; adds no batches, so the spacing follows --batch-size "
+             "(default: %d, 0 = off)", params.checkpoint_every),
+         [](common_params & params, int value) {
+             if (value < 0) {
+diff --git a/common/common.h b/common/common.h
+index 8e4fe35..2bd14d5 100644
+--- a/common/common.h
++++ b/common/common.h
+@@ -662,7 +662,8 @@ struct common_params {
+     int32_t n_ctx_checkpoints   = 32;    // max number of context checkpoints per slot
+     int32_t kv_unified_per_slot = 0;     // max context per parallel slot; 0 = unset
+     int32_t checkpoint_min_step = 8192;  // minimum spacing between context checkpoints
+-    int32_t checkpoint_every        = 0;   // also a checkpoint every N prompt tokens (0 = off)
++    int32_t checkpoint_every        = 0;   // also a checkpoint at the first batch start >= N tokens past the
++                                           // previous one (0 = off)
+     int32_t checkpoint_junction_min = 512; // checkpoint where a prompt leaves the cached one, if >= N tokens
+                                            // past the reused state (0 = off)
+     int32_t cache_ram_mib       = 8192;  // -1 = no limit, 0 - disable, 1 = 1 MiB, etc.
+diff --git a/tools/server/README.md b/tools/server/README.md
+index cad3eb2..678596d 100644
+--- a/tools/server/README.md
++++ b/tools/server/README.md
+@@ -166,7 +166,7 @@ For the full list of features, please refer to [server's changelog](https://gith
+ | `--kv-unified-per-slot N` | context limit per parallel slot (default: unset, behavior unchanged).<br/>when set without -c/--ctx-size, the shared KV pool is sized to n_parallel*N<br/>(env: LLAMA_ARG_KV_UNIFIED_PER_SLOT) |
+ | `-ctxcp, --ctx-checkpoints, --swa-checkpoints N` | max number of context checkpoints to create per slot (default: 32)[(more info)](https://github.com/ggml-org/llama.cpp/pull/15293)<br/>(env: LLAMA_ARG_CTX_CHECKPOINTS) |
+ | `-cms, --checkpoint-min-step N` | minimum spacing between context checkpoints in tokens (default: 8192, 0 = no minimum)<br/>(env: LLAMA_ARG_CHECKPOINT_MIN_SPACING_NT) |
+-| `--checkpoint-every N` | also create a context checkpoint every N prompt tokens, inside messages too (default: 0, 0 = off)<br/>(env: LLAMA_ARG_CHECKPOINT_EVERY) |
++| `--checkpoint-every N` | also create a context checkpoint at the first prompt batch start at least N tokens past the previous one, inside messages too; adds no batches, so the spacing follows --batch-size (default: 0, 0 = off)<br/>(env: LLAMA_ARG_CHECKPOINT_EVERY) |
+ | `--checkpoint-junction-min N` | create a context checkpoint where a new prompt leaves the cached one, if that point is at least N tokens past the reused state, so the next prompt with the same start can reuse it (default: 512, 0 = off)<br/>(env: LLAMA_ARG_CHECKPOINT_JUNCTION_MIN) |
+ | `-cram, --cache-ram N` | set the maximum cache size in MiB (default: 8192, 0 for decision models, -1 - no limit, 0 - disable)[(more info)](https://github.com/ggml-org/llama.cpp/pull/16391)<br/>(env: LLAMA_ARG_CACHE_RAM) |
+ | `-kvu, --kv-unified, -no-kvu, --no-kv-unified` | use single unified KV buffer shared across all sequences (default: enabled if number of slots is auto)<br/>(env: LLAMA_ARG_KV_UNIFIED) |
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index fd452e3..2e566b9 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -274,9 +274,9 @@ struct server_slot {
+     // where the current prompt leaves the previously cached one, if it gets a checkpoint (-1 = none)
+     int32_t n_junction = -1;
+ 
+-    // a prompt position that gets a checkpoint besides user-message starts and the prompt end
+-    bool is_extra_checkpoint_pos(int32_t pos, int32_t every) const {
+-        return pos > 0 && (pos == n_junction || (every > 0 && pos % every == 0));
++    // the junction gets a checkpoint, with a batch break so that a batch starts there
++    bool is_junction_pos(int32_t pos) const {
++        return pos > 0 && pos == n_junction;
+     }
+ 
+     llama_context * ctx_tgt = nullptr;
+@@ -4500,8 +4500,9 @@ private:
+                             }
+                         }
+ 
+-                        // break at the junction and every checkpoint_every tokens, so a batch starts there
+-                        if (do_checkpoint && slot.is_extra_checkpoint_pos(slot.prompt.n_tokens(), params_base.checkpoint_every)) {
++                        // break at the junction, so a batch starts there (periodic checkpoints take the
++                        // natural batch starts instead: a break would add a batch)
++                        if (do_checkpoint && slot.is_junction_pos(slot.prompt.n_tokens())) {
+                             break;
+                         }
+ 
+@@ -4536,7 +4537,11 @@ private:
+ 
+                     const bool is_user_start = spans.is_user_start(n_tokens_start);
+                     const bool is_last_user_message = n_tokens_start == last_user_pos;
+-                    const bool is_extra_pos = slot.is_extra_checkpoint_pos(n_tokens_start, params_base.checkpoint_every);
++                    // periodic: the first batch start at least checkpoint_every tokens past the previous checkpoint
++                    const bool is_periodic_pos = params_base.checkpoint_every > 0 && n_tokens_start > 0 &&
++                        (slot.prompt.checkpoints.empty() ||
++                         n_tokens_start >= slot.prompt.checkpoints.back()->n_tokens + params_base.checkpoint_every);
++                    const bool is_extra_pos = slot.is_junction_pos(n_tokens_start) || is_periodic_pos;
+ 
+                     // entire prompt has been processed
+                     if (slot.prompt.n_tokens() == slot.task->n_tokens()) {
+diff --git a/tools/server/tests/unit/test_checkpoint_placement.py b/tools/server/tests/unit/test_checkpoint_placement.py
+index 73f874e..3b983c6 100644
+--- a/tools/server/tests/unit/test_checkpoint_placement.py
++++ b/tools/server/tests/unit/test_checkpoint_placement.py
+@@ -25,13 +25,13 @@ def stop_servers():
+         s.stop()
+ 
+ 
+-def start(checkpoint_every=None, checkpoint_junction_min=None, n_ubatch=16):
++def start(checkpoint_every=None, checkpoint_junction_min=None, n_ubatch=16, n_batch=64):
+     server = ServerProcess()
+     server.model_hf_repo = None
+     server.model_hf_file = None
+     server.model_file = MODEL
+     server.n_ctx = 4096
+-    server.n_batch = 64
++    server.n_batch = n_batch
+     server.n_ubatch = n_ubatch
+     server.n_slots = 1
+     server.n_gpu_layer = 99
+@@ -107,6 +107,16 @@ def test_periodic_checkpoints_inside_one_prompt():
+     assert reuses_up_to(complete(server, front + tokens(5000, 100))["timings"]["cache_n"], 192)
+ 
+ 
++# periodic checkpoints take the natural batch starts, never a break of their own, and keep their spacing: with
++# 48-token batches and a spacing of 128 they sit at 48 and 192 (the first batch start at least 128 past the previous
++# checkpoint); a break at 128 would give 176, a checkpoint at every batch start 144
++def test_periodic_checkpoints_sit_on_batch_starts():
++    server = start(checkpoint_every=128, checkpoint_junction_min=0, n_batch=48)
++    front = tokens(1000, 200)
++    complete(server, front + tokens(3000, 100))
++    assert reuses_up_to(complete(server, front + tokens(5000, 100))["timings"]["cache_n"], 192)
++
++
+ # restoring the junction checkpoint gives the same greedy tokens as processing the whole prompt
+ def test_same_output_after_a_junction_restore():
+     # one token per ubatch, like the generated tokens: the runs with and without the cache use the same kernels
+-- 
+2.53.0
+

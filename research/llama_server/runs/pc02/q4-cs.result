@@ -1,0 +1,26 @@
+t12s0 (-t 12, share 0): up
+  pcie during decode: 4, 16, 61 %
+t12s25 (-t 12, share 0.25): up
+  pcie during decode: 4, 16, 54 %
+t12s50 (-t 12, share 0.5): up
+  pcie during decode: 4, 16, 69 %
+t12s75 (-t 12, share 0.75): up
+  pcie during decode: 4, 16, 71 %
+t16s25 (-t 16, share 0.25): up
+  pcie during decode: 4, 16, 57 %
+t16s50 (-t 16, share 0.5): up
+  pcie during decode: 4, 16, 72 %
+t8s50 (-t 8, share 0.5): up
+  pcie during decode: 4, 16, 53 %
+done
+t12s90 (-t 12, share 0.9): up
+  pcie during decode: 4, 16, 64 %
+t12s100 (-t 12, share 1.0): up
+  pcie during decode: 4, 16, 43 %
+t16s75 (-t 16, share 0.75): up
+  pcie during decode: 4, 16, 50 %
+t8s75 (-t 8, share 0.75): up
+  pcie during decode: 4, 16, 58 %
+t12s75b (-t 12, share 0.75): up
+  pcie during decode: 4, 16, 72 %
+done

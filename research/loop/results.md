@@ -5,7 +5,7 @@ on each token's hidden state, first with no training, then with the smallest tra
 
 Setup: Qwen3.5-2B bf16 on the M5 (24 GB), Qwen3.5-0.8B bf16 on the M1 test Mac (M1, 16 GB), mlx 0.32.4 / mlx-lm 0.32.2.
 Inputs not in the repo: the Hub models Qwen/Qwen3.5-0.8B, -2B, -4B (bf16) and mlx-community Qwen3.5-9B-OptiQ-4bit,
-WikiText-2 raw (Salesforce/wikitext) and GSM8K (openai/gsm8k) as parquet under ~/Documents/AI/datasets/ (see the
+WikiText-2 raw (Salesforce/wikitext) and GSM8K (openai/gsm8k) as parquet under ~/datasets/ (see the
 scripts). For this study the 4B and both datasets were downloaded with aria2 (sizes and sha256 checked against the
 Hub) and the 2B copied from an earlier download (byte-compared); the 0.8B and 9B were already on disk.
 Score: next-token loss (NLL, nats/token) on held-out text, the first 48 chunks x 1024 tokens of each set (TEST-A has
@@ -163,7 +163,7 @@ The T2 "notes + wiki" rows ran with TRAIN_SRC unset (the script then had no such
 Two passes over 4 of 24 layers = +1/6 compute per token (more memory for the block's per-pass caches). Not measured as
 speed here.
 
-## Not done (against the plan in .PLAN/loop-probe/PLAN.md)
+## Not done (against the run plan, not published)
 - T1/T2 trained on next-token cross-entropy only; the planned distillation (KL to the 9B's saved logits plus NLL)
   was not run, and the 9B's logits were never saved. The 9B served only as a loss yardstick.
 - The 12 graded QA items from research/batch5 were not run; GSM8K (60 problems) was the only task check.

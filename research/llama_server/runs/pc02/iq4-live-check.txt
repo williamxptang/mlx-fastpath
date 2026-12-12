@@ -1,0 +1,18 @@
+starting lite ... mode: lite (active), health: {"status":"ok"} RAM available 16482 MiB swap used 199 MiB VRAM 7257 MiB 
+lite up after 35 s
+expert lock: {"locked_bytes": 11837001728, "pairs": 6931, "seconds": 10.6}
+Mlocked:        11261508 kB
+RAM available 16463 MiB
+UD-IQ4_XS-0000
+answer 200 tokens at 67.2 tok/s
+starting fast ... mode: fast (active), health: {"status":"ok"} RAM available 9940 MiB swap used 199 MiB VRAM 7179 MiB 
+fast up after 27 s
+UD-IQ4_XS-0000
+answer 200 tokens at 67.6 tok/s
+answer 200 tokens at 77.6 tok/s
+RAM available 9375 MiB
+7241 MiB
+mode: fast (active), health: {"status":"ok"}
+RAM available 9363 MiB
+swap used 199 MiB
+VRAM 7241 MiB

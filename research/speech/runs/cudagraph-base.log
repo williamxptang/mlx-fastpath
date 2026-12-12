@@ -1,0 +1,14 @@
+generated 0.08 sggml_backend_cuda_graph_compute: CUDA graph warmup complete
+generated 0.24 sggml_backend_cuda_graph_compute: CUDA graph warmup complete
+generated 0.48 sggml_backend_cuda_graph_compute: CUDA graph warmup complete
+generated 0.88 sggml_backend_cuda_graph_compute: CUDA graph warmup complete
+ggml_backend_cuda_graph_compute: CUDA graph warmup complete
+generated 1.44 sggml_backend_cuda_graph_compute: CUDA graph warmup complete
+ggml_backend_cuda_graph_compute: CUDA graph warmup complete
+generated 2.24 sggml_backend_cuda_graph_compute: CUDA graph warmup complete
+generated 3.36 sggml_backend_cuda_graph_compute: CUDA graph warmup complete
+  first vocoder         11.0 ms  (1 frames)
+  backbone decode      449.1 ms  (6.33 ms/frame)
+  depth decode        1487.0 ms  (20.94 ms/frame)
+  vocoder              160.1 ms  (2.25 ms/frame)
+  71 frames, 5.68 s audio

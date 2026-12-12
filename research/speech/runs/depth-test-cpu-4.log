@@ -1,0 +1,3 @@
+testing CPU with F32 weights
+testing CPU with Q8_0 weights
+graph replay, depth cache, CFG backbone and SwiGLU tests passed

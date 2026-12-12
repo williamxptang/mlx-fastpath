@@ -1,0 +1,37 @@
+# BREEZE_GRAPH_STATS=1: the depth decoder's fused frame graph, nodes by op, q8_0 GGUF, rows 1 (no CFG), top_k 50.
+# PC-02, fork 8d3db28, 2026-12-09, breeze-cli --cpu (graph structure does not depend on the backend; the
+# one-kernel path exists on CUDA only, its counts are in graph-stats-cuda.txt).
+== base (CPU backend: the one-kernel path does not exist there)
+depth frame graph: 5750 nodes, 4326 that compute (rows 1, top_k 50)
+  (view) PERMUTE           720
+  (view) RESHAPE           615
+  (view) VIEW              89
+  ADD                      375
+  ARGMAX                   15
+  CONCAT                   351
+  CONT                     390
+  GET_ROWS                 45
+  GLU                      180
+  MUL                      390
+  MUL_MAT                  1650
+  RMS_NORM                 375
+  ROPE                     360
+  SOFT_MAX                 180
+  TOP_K                    15
+== BREEZE_DEPTH_QKV=1 (CPU backend: the one-kernel path does not exist there)
+depth frame graph: 5390 nodes, 3966 that compute (rows 1, top_k 50)
+  (view) PERMUTE           720
+  (view) RESHAPE           75
+  (view) VIEW              629
+  ADD                      375
+  ARGMAX                   15
+  CONCAT                   351
+  CONT                     390
+  GET_ROWS                 45
+  GLU                      180
+  MUL                      390
+  MUL_MAT                  1290
+  RMS_NORM                 375
+  ROPE                     360
+  SOFT_MAX                 180
+  TOP_K                    15

@@ -1,0 +1,77 @@
+--spec-type none: up after 38s
+q4-mtp-none vram 7679 MiB
+--spec-type draft-mtp --spec-draft-n-max 1: DID NOT START
+0.21.042.196 I srv    operator(): operator(): cleaning up before exit...
+0.21.045.031 E srv  server_run_i: exiting due to model loading error
+fp-bench.service: Main process exited, code=exited, status=1/FAILURE
+fp-bench.service: Failed with result 'exit-code'.
+fp-bench.service: Consumed 10.102s CPU time over 22.919s wall clock time, 6.2G memory peak.
+--spec-type draft-mtp --spec-draft-n-max 2: DID NOT START
+0.27.234.247 I srv    operator(): operator(): cleaning up before exit...
+0.27.236.088 E srv  server_run_i: exiting due to model loading error
+fp-bench.service: Main process exited, code=exited, status=1/FAILURE
+fp-bench.service: Failed with result 'exit-code'.
+fp-bench.service: Consumed 9.954s CPU time over 29.097s wall clock time, 7.6G memory peak.
+--spec-type draft-mtp --spec-draft-n-max 3: DID NOT START
+0.26.096.338 I srv    operator(): operator(): cleaning up before exit...
+0.26.097.322 E srv  server_run_i: exiting due to model loading error
+fp-bench.service: Main process exited, code=exited, status=1/FAILURE
+fp-bench.service: Failed with result 'exit-code'.
+fp-bench.service: Consumed 8.333s CPU time over 28.072s wall clock time, 7.3G memory peak.
+done
+--spec-type none: up after 21s
+q4-ub1024dec-none vram 7795 MiB
+done
+--spec-type none: up after 31s
+q4-mtp-q8kv-none vram 7679 MiB
+--spec-type draft-mtp --spec-draft-n-max 1: DID NOT START
+0.18.061.817 I srv    operator(): operator(): cleaning up before exit...
+0.18.062.668 E srv  server_run_i: exiting due to model loading error
+fp-bench.service: Main process exited, code=exited, status=1/FAILURE
+fp-bench.service: Failed with result 'exit-code'.
+fp-bench.service: Consumed 9.408s CPU time over 19.925s wall clock time, 5.3G memory peak.
+--spec-type draft-mtp --spec-draft-n-max 2: DID NOT START
+0.20.850.189 I srv    operator(): operator(): cleaning up before exit...
+0.20.851.087 E srv  server_run_i: exiting due to model loading error
+fp-bench.service: Main process exited, code=exited, status=1/FAILURE
+fp-bench.service: Failed with result 'exit-code'.
+fp-bench.service: Consumed 8.954s CPU time over 22.480s wall clock time, 5.2G memory peak.
+--spec-type draft-mtp --spec-draft-n-max 3: DID NOT START
+0.27.552.061 I srv    operator(): operator(): cleaning up before exit...
+0.27.553.006 E srv  server_run_i: exiting due to model loading error
+fp-bench.service: Main process exited, code=exited, status=1/FAILURE
+fp-bench.service: Failed with result 'exit-code'.
+fp-bench.service: Consumed 9.892s CPU time over 29.263s wall clock time, 7.8G memory peak.
+done
+--spec-type none: up after 26s
+q4-mtp-mc1000-none vram 7377 MiB
+--spec-type draft-mtp --spec-draft-n-max 1: DID NOT START
+0.22.657.273 I srv    operator(): operator(): cleaning up before exit...
+0.22.657.973 E srv  server_run_i: exiting due to model loading error
+fp-bench.service: Main process exited, code=exited, status=1/FAILURE
+fp-bench.service: Failed with result 'exit-code'.
+fp-bench.service: Consumed 9.438s CPU time over 24.566s wall clock time, 6.6G memory peak.
+--spec-type draft-mtp --spec-draft-n-max 2: DID NOT START
+0.27.868.859 I srv    operator(): operator(): cleaning up before exit...
+0.27.869.976 E srv  server_run_i: exiting due to model loading error
+fp-bench.service: Main process exited, code=exited, status=1/FAILURE
+fp-bench.service: Failed with result 'exit-code'.
+fp-bench.service: Consumed 8.788s CPU time over 29.535s wall clock time, 8G memory peak.
+--spec-type draft-mtp --spec-draft-n-max 3: DID NOT START
+0.24.539.719 I srv    operator(): operator(): cleaning up before exit...
+0.24.540.807 E srv  server_run_i: exiting due to model loading error
+fp-bench.service: Main process exited, code=exited, status=1/FAILURE
+fp-bench.service: Failed with result 'exit-code'.
+fp-bench.service: Consumed 10.125s CPU time over 26.089s wall clock time, 6.3G memory peak.
+done
+b1b-done
+--spec-type none: up after 41s
+q4-mtp-mc700-none vram 7077 MiB
+--spec-type draft-mtp --spec-draft-n-max 1: up after 25s
+q4-mtp-mc700-n1 vram 7753 MiB
+--spec-type draft-mtp --spec-draft-n-max 2: up after 26s
+q4-mtp-mc700-n2 vram 7757 MiB
+--spec-type draft-mtp --spec-draft-n-max 3: up after 19s
+q4-mtp-mc700-n3 vram 7759 MiB
+done
+b1c-done

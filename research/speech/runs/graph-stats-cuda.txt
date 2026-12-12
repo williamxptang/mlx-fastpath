@@ -1,0 +1,15 @@
+# BREEZE_GRAPH_STATS=1 BREEZE_DEPTH_ATTN=1 on CUDA, fork 8d3db28, q8_0, 2026-12-09 23:41:18
+depth frame graph: 2714 nodes, 2550 that compute (rows 1, top_k 50)
+  (view) RESHAPE           75
+  (view) VIEW              89
+  ADD                      375
+  ARGMAX                   15
+  CONCAT                   15
+  CONT                     30
+  DEPTH_ATTN               180
+  GET_ROWS                 45
+  GLU                      180
+  MUL                      390
+  MUL_MAT                  930
+  RMS_NORM                 375
+  TOP_K                    15

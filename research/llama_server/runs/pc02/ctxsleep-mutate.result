@@ -1,0 +1,78 @@
+# mutate-sleep.sh on fork commit 20a63ed, 2026-12-09: the main run (12 mutants, then the restored tree), then the
+# two mutants added in branch audit round 4, each run alone with ONLY=<name> (each followed by its own restore),
+# appended here from mutate-only.result.
+== the flag never selects context mode
+FAILED unit/test_sleep_context.py::test_context_sleep_frees_the_contexts_and_keeps_the_model
+FAILED unit/test_sleep_context.py::test_every_conversation_continues_after_context_sleep
+FAILED unit/test_sleep_context.py::test_a_wake_without_gpu_room_answers_503_and_stays_alive
+FAILED unit/test_sleep_context.py::test_a_wake_needs_a_margin_above_what_the_contexts_freed
+FAILED unit/test_sleep_context.py::test_a_wake_retries_until_the_gpu_has_room
+FAILED unit/test_sleep_context.py::test_the_ram_prompt_cache_is_kept_over_a_context_sleep
+6 failed, 5 passed in 33.93s
+== sleep keeps the contexts
+FAILED unit/test_sleep_context.py::test_context_sleep_frees_the_contexts_and_keeps_the_model
+FAILED unit/test_sleep_context.py::test_every_conversation_continues_after_context_sleep
+FAILED unit/test_sleep_context.py::test_a_wake_without_gpu_room_answers_503_and_stays_alive
+FAILED unit/test_sleep_context.py::test_a_wake_needs_a_margin_above_what_the_contexts_freed
+FAILED unit/test_sleep_context.py::test_a_wake_retries_until_the_gpu_has_room
+FAILED unit/test_sleep_context.py::test_the_ram_prompt_cache_is_kept_over_a_context_sleep
+FAILED unit/test_sleep_context.py::test_the_idle_timer_sleeps_and_a_request_wakes_in_context_mode
+7 failed, 4 passed in 38.82s
+== a wake loads the model again
+FAILED unit/test_sleep_context.py::test_context_sleep_frees_the_contexts_and_keeps_the_model
+FAILED unit/test_sleep_context.py::test_the_ram_prompt_cache_is_kept_over_a_context_sleep
+2 failed, 9 passed in 37.38s
+== the kept prompts are not restored
+FAILED unit/test_sleep_context.py::test_every_conversation_continues_after_context_sleep
+FAILED unit/test_sleep_context.py::test_a_wake_without_gpu_room_answers_503_and_stays_alive
+2 failed, 9 passed in 33.47s
+== the draft state is not restored
+FAILED unit/test_sleep_context.py::test_every_conversation_continues_after_context_sleep
+1 failed, 10 passed in 33.00s
+== no room check before a wake
+FAILED unit/test_sleep_context.py::test_a_wake_needs_a_margin_above_what_the_contexts_freed
+1 failed, 10 passed in 31.97s
+== a failed wake aborts
+FAILED unit/test_sleep_context.py::test_a_wake_without_gpu_room_answers_503_and_stays_alive
+FAILED unit/test_sleep_context.py::test_a_wake_needs_a_margin_above_what_the_contexts_freed
+FAILED unit/test_sleep_context.py::test_a_wake_retries_until_the_gpu_has_room
+3 failed, 8 passed in 30.84s
+== a request ignores a failed wake
+FAILED unit/test_sleep_context.py::test_a_wake_without_gpu_room_answers_503_and_stays_alive
+FAILED unit/test_sleep_context.py::test_a_wake_needs_a_margin_above_what_the_contexts_freed
+2 failed, 9 passed in 1232.35s (0:20:32)
+== /sleep waits out a running request instead of refusing it
+FAILED unit/test_sleep_context.py::test_sleep_endpoint_refuses_while_a_request_runs
+1 failed, 10 passed in 32.60s
+== a wake does not retry
+FAILED unit/test_sleep_context.py::test_a_wake_retries_until_the_gpu_has_room
+FAILED unit/test_sleep_context.py::test_the_ram_prompt_cache_is_kept_over_a_context_sleep
+2 failed, 9 passed in 26.80s
+== a wake drops the RAM prompt cache
+FAILED unit/test_sleep_context.py::test_the_ram_prompt_cache_is_kept_over_a_context_sleep
+1 failed, 10 passed in 33.33s
+== /sleep does not sleep
+FAILED unit/test_sleep_context.py::test_context_sleep_frees_the_contexts_and_keeps_the_model
+FAILED unit/test_sleep_context.py::test_full_sleep_still_frees_the_model - As...
+FAILED unit/test_sleep_context.py::test_every_conversation_continues_after_context_sleep
+FAILED unit/test_sleep_context.py::test_a_wake_without_gpu_room_answers_503_and_stays_alive
+FAILED unit/test_sleep_context.py::test_a_wake_needs_a_margin_above_what_the_contexts_freed
+FAILED unit/test_sleep_context.py::test_a_wake_retries_until_the_gpu_has_room
+FAILED unit/test_sleep_context.py::test_the_ram_prompt_cache_is_kept_over_a_context_sleep
+FAILED unit/test_sleep_context.py::test_sleep_endpoint_sleeps_now - Assertion...
+8 failed, 3 passed in 25.02s
+== restored
+11 passed in 33.14s
+the tree equals the fork's commit 20a63ed
+== a smaller wake margin
+FAILED unit/test_sleep_context.py::test_a_wake_needs_a_margin_above_what_the_contexts_freed
+1 failed, 10 passed in 33.18s
+== restored
+11 passed in 32.88s
+the tree equals the fork's commit 20a63ed
+== a refused request stays in flight
+FAILED unit/test_sleep_context.py::test_a_wake_without_gpu_room_answers_503_and_stays_alive
+1 failed, 10 passed in 33.02s
+== restored
+11 passed in 33.47s
+the tree equals the fork's commit 20a63ed

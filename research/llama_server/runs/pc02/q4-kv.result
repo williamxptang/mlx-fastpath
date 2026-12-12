@@ -1,0 +1,26 @@
+f16 mc1300: up, vram 7771 MiB
+q4-kv-f16-mc1300 vram after 7823 MiB
+q8_0 mc3000: DID NOT START
+q8_0 mc2700: up, vram 7743 MiB
+q4-kv-q8_0-mc2700 vram after 7797 MiB
+f8_e4m3 mc3000: DID NOT START
+f8_e4m3 mc2700: DID NOT START
+f8_e4m3 mc2400: DID NOT START
+f8_e4m3 mc2100: DID NOT START
+f8_e4m3 mc1800: DID NOT START
+q4_0 mc3800: DID NOT START
+q4_0 mc3400: up, vram 7641 MiB
+q4-kv-q4_0-mc3400 vram after 7695 MiB
+ppl f16: 
+ppl q8_0: 
+ppl f8_e4m3: 
+ppl q4_0: 
+done
+ppl f16: 
+ppl q8_0: 
+ppl q4_0: 
+done
+ppl f16: 7.06.022.724 I Final estimate: PPL = 2.4327 +/- 0.05076
+ppl q8_0: chunk PPL ln(PPL(Q)/PPL(base)) KL Divergence Δp RMS Same top p|Mean PPL(Q) : 2.434103 ± 0.050888|Mean PPL(Q)/PPL(base) : 1.000738 ± 0.002069|Mean PPL(Q)-PPL(base) : 0.001795 ± 0.005031|Mean KLD: 0.011826 ± 0.000476|RMS Δp : 3.267 ± 0.144 %|Same top p: 97.168 ± 0.183 %
+ppl q4_0: chunk PPL ln(PPL(Q)/PPL(base)) KL Divergence Δp RMS Same top p|Mean PPL(Q) : 2.442385 ± 0.051331|Mean PPL(Q)/PPL(base) : 1.004143 ± 0.002793|Mean PPL(Q)-PPL(base) : 0.010077 ± 0.006795|Mean KLD: 0.019403 ± 0.000715|RMS Δp : 4.228 ± 0.156 %|Same top p: 96.386 ± 0.206 %
+done

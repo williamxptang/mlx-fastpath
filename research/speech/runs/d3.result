@@ -1,0 +1,10 @@
+start 2026-12-09 22:02:44, binary <pc>/EVO/llama.cpp/speech/Breeze-TTS-2.cpp-fp/build-fp/breeze-cli (2026-12-09 22:00:59), commit 155e608 + 4 changed files
+base: 8 runs, 0 failed
+fa: 8 runs, 0 failed
+qkv: 8 runs, 0 failed
+fa+qkv: 8 runs, 0 failed
+rose-en-long: base run0=run1 NO, fa=base NO, qkv=base NO, fa+qkv=base NO
+rose-en-short: base run0=run1 NO, fa=base NO, qkv=base NO, fa+qkv=base NO
+tom-en-long: base run0=run1 NO, fa=base NO, qkv=base NO, fa+qkv=base NO
+tom-en-short: base run0=run1 NO, fa=base NO, qkv=base NO, fa+qkv=base NO
+done 2026-12-09 22:08:32

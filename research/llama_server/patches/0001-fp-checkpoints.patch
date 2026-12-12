@@ -1,0 +1,313 @@
+7d7895f server: context checkpoints at the prompt junction and every N tokens (--checkpoint-junction-min, --checkpoint-every)
+From 7d7895f1d5656bd2a1f9bd31d0358e3b432c5ed1 Mon Sep 17 00:00:00 2001
+From: fastpath <238735355+williamxptang@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 10:59:13 +0800
+Subject: [PATCH] server: context checkpoints at the prompt junction and every
+ N tokens (--checkpoint-junction-min, --checkpoint-every)
+
+---
+ common/arg.cpp                                |  23 ++++
+ common/common.h                               |   3 +
+ tools/server/README.md                        |   2 +
+ tools/server/server-context.cpp               |  29 ++++-
+ .../tests/unit/test_checkpoint_placement.py   | 120 ++++++++++++++++++
+ tools/server/tests/utils.py                   |   6 +
+ 6 files changed, 181 insertions(+), 2 deletions(-)
+ create mode 100644 tools/server/tests/unit/test_checkpoint_placement.py
+
+diff --git a/common/arg.cpp b/common/arg.cpp
+index 7b9db42..9121cf5 100644
+--- a/common/arg.cpp
++++ b/common/arg.cpp
+@@ -1703,6 +1703,29 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
+             params.checkpoint_min_step = value;
+         }
+     ).set_env("LLAMA_ARG_CHECKPOINT_MIN_SPACING_NT").set_examples({LLAMA_EXAMPLE_SERVER}));
++    add_opt(common_arg(
++        {"--checkpoint-every"}, "N",
++        string_format("also create a context checkpoint every N prompt tokens, inside messages too "
++            "(default: %d, 0 = off)", params.checkpoint_every),
++        [](common_params & params, int value) {
++            if (value < 0) {
++                throw std::invalid_argument("checkpoint-every must be non-negative");
++            }
++            params.checkpoint_every = value;
++        }
++    ).set_env("LLAMA_ARG_CHECKPOINT_EVERY").set_examples({LLAMA_EXAMPLE_SERVER}));
++    add_opt(common_arg(
++        {"--checkpoint-junction-min"}, "N",
++        string_format("create a context checkpoint where a new prompt leaves the cached one, if that point "
++            "is at least N tokens past the reused state, so the next prompt with the same start can reuse it "
++            "(default: %d, 0 = off)", params.checkpoint_junction_min),
++        [](common_params & params, int value) {
++            if (value < 0) {
++                throw std::invalid_argument("checkpoint-junction-min must be non-negative");
++            }
++            params.checkpoint_junction_min = value;
++        }
++    ).set_env("LLAMA_ARG_CHECKPOINT_JUNCTION_MIN").set_examples({LLAMA_EXAMPLE_SERVER}));
+     add_opt(common_arg(
+         {"-cram", "--cache-ram"}, "N",
+         string_format("set the maximum cache size in MiB (default: %d, 0 for decision models, -1 - no limit, 0 - disable)"
+diff --git a/common/common.h b/common/common.h
+index 7e2741c..8e4fe35 100644
+--- a/common/common.h
++++ b/common/common.h
+@@ -662,6 +662,9 @@ struct common_params {
+     int32_t n_ctx_checkpoints   = 32;    // max number of context checkpoints per slot
+     int32_t kv_unified_per_slot = 0;     // max context per parallel slot; 0 = unset
+     int32_t checkpoint_min_step = 8192;  // minimum spacing between context checkpoints
++    int32_t checkpoint_every        = 0;   // also a checkpoint every N prompt tokens (0 = off)
++    int32_t checkpoint_junction_min = 512; // checkpoint where a prompt leaves the cached one, if >= N tokens
++                                           // past the reused state (0 = off)
+     int32_t cache_ram_mib       = 8192;  // -1 = no limit, 0 - disable, 1 = 1 MiB, etc.
+     bool    cache_ram_explicit  = false; // set by --cache-ram, decision models disable the cache otherwise
+ 
+diff --git a/tools/server/README.md b/tools/server/README.md
+index f43490e..cad3eb2 100644
+--- a/tools/server/README.md
++++ b/tools/server/README.md
+@@ -166,6 +166,8 @@ For the full list of features, please refer to [server's changelog](https://gith
+ | `--kv-unified-per-slot N` | context limit per parallel slot (default: unset, behavior unchanged).<br/>when set without -c/--ctx-size, the shared KV pool is sized to n_parallel*N<br/>(env: LLAMA_ARG_KV_UNIFIED_PER_SLOT) |
+ | `-ctxcp, --ctx-checkpoints, --swa-checkpoints N` | max number of context checkpoints to create per slot (default: 32)[(more info)](https://github.com/ggml-org/llama.cpp/pull/15293)<br/>(env: LLAMA_ARG_CTX_CHECKPOINTS) |
+ | `-cms, --checkpoint-min-step N` | minimum spacing between context checkpoints in tokens (default: 8192, 0 = no minimum)<br/>(env: LLAMA_ARG_CHECKPOINT_MIN_SPACING_NT) |
++| `--checkpoint-every N` | also create a context checkpoint every N prompt tokens, inside messages too (default: 0, 0 = off)<br/>(env: LLAMA_ARG_CHECKPOINT_EVERY) |
++| `--checkpoint-junction-min N` | create a context checkpoint where a new prompt leaves the cached one, if that point is at least N tokens past the reused state, so the next prompt with the same start can reuse it (default: 512, 0 = off)<br/>(env: LLAMA_ARG_CHECKPOINT_JUNCTION_MIN) |
+ | `-cram, --cache-ram N` | set the maximum cache size in MiB (default: 8192, 0 for decision models, -1 - no limit, 0 - disable)[(more info)](https://github.com/ggml-org/llama.cpp/pull/16391)<br/>(env: LLAMA_ARG_CACHE_RAM) |
+ | `-kvu, --kv-unified, -no-kvu, --no-kv-unified` | use single unified KV buffer shared across all sequences (default: enabled if number of slots is auto)<br/>(env: LLAMA_ARG_KV_UNIFIED) |
+ | `--cache-idle-slots, --no-cache-idle-slots` | save idle slots to the prompt cache on new task, and clear them when using unified KV (default: enabled, requires cache-ram)<br/>(env: LLAMA_ARG_CACHE_IDLE_SLOTS) |
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index 85eb49e..fd452e3 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -271,6 +271,14 @@ struct server_batch {
+ struct server_slot {
+     int id;
+ 
++    // where the current prompt leaves the previously cached one, if it gets a checkpoint (-1 = none)
++    int32_t n_junction = -1;
++
++    // a prompt position that gets a checkpoint besides user-message starts and the prompt end
++    bool is_extra_checkpoint_pos(int32_t pos, int32_t every) const {
++        return pos > 0 && (pos == n_junction || (every > 0 && pos % every == 0));
++    }
++
+     llama_context * ctx_tgt = nullptr;
+     llama_context * ctx_dft = nullptr;
+ 
+@@ -442,6 +450,7 @@ struct server_slot {
+         SLT_DBG(*this, "%s", "\n");
+ 
+         spec_is_replay = false;
++        n_junction     = -1;
+ 
+         last_nl_pos    = 0;
+         generated      = {};
+@@ -4283,6 +4292,15 @@ private:
+                                     }
+                                 }
+                             }
++
++                            // the junction: where the new prompt leaves the cached one. A checkpoint there lets
++                            // the next prompt with the same start reuse it, also inside one message
++                            slot.n_junction = -1;
++                            if (params_base.checkpoint_junction_min > 0 && n_prefix < slot.task->n_tokens() &&
++                                n_prefix - n_past >= params_base.checkpoint_junction_min) {
++                                slot.n_junction = n_prefix;
++                                SLT_TRC(slot, "junction checkpoint planned at n_tokens = %d (n_past = %d)\n", n_prefix, n_past);
++                            }
+                         }
+ 
+                         // [TAG_PROMPT_LOGITS]
+@@ -4482,6 +4500,11 @@ private:
+                             }
+                         }
+ 
++                        // break at the junction and every checkpoint_every tokens, so a batch starts there
++                        if (do_checkpoint && slot.is_extra_checkpoint_pos(slot.prompt.n_tokens(), params_base.checkpoint_every)) {
++                            break;
++                        }
++
+                         // process the last few tokens of the prompt separately in order to allow for a checkpoint to be created.
+                         // create checkpoints that many tokens before the end of the prompt:
+                         //  - 4 + n_ubatch
+@@ -4513,6 +4536,7 @@ private:
+ 
+                     const bool is_user_start = spans.is_user_start(n_tokens_start);
+                     const bool is_last_user_message = n_tokens_start == last_user_pos;
++                    const bool is_extra_pos = slot.is_extra_checkpoint_pos(n_tokens_start, params_base.checkpoint_every);
+ 
+                     // entire prompt has been processed
+                     if (slot.prompt.n_tokens() == slot.task->n_tokens()) {
+@@ -4535,7 +4559,7 @@ private:
+                     } else {
+                         // skip ordinary mid-prompt checkpoints, unless the batch starts a user
+                         // message or we are near the end of the prompt
+-                        if (!is_user_start && !near_prompt_end) {
++                        if (!is_user_start && !near_prompt_end && !is_extra_pos) {
+                             do_checkpoint = false;
+                         }
+                     }
+@@ -4556,7 +4580,8 @@ private:
+                     do_checkpoint = do_checkpoint && (
+                             slot.prompt.checkpoints.empty() ||
+                             is_last_user_message || near_prompt_end ||
+-                            n_tokens_start > slot.prompt.checkpoints.back()->n_tokens + params_base.checkpoint_min_step);
++                            n_tokens_start > slot.prompt.checkpoints.back()->n_tokens + params_base.checkpoint_min_step ||
++                            (is_extra_pos && n_tokens_start >= slot.prompt.checkpoints.back()->n_tokens + 64));
+                     SLT_DBG(slot, "main/do_checkpoint = %s, pos_min = %d, pos_max = %d\n", do_checkpoint ? "yes" : "no", pos_min, pos_max);
+ 
+                     // note: we create the checkpoint before calling llama_decode(), so the current batch is not
+diff --git a/tools/server/tests/unit/test_checkpoint_placement.py b/tools/server/tests/unit/test_checkpoint_placement.py
+new file mode 100644
+index 0000000..73f874e
+--- /dev/null
++++ b/tools/server/tests/unit/test_checkpoint_placement.py
+@@ -0,0 +1,120 @@
++import os
++
++import pytest
++
++from utils import *
++
++# Checkpoint placement inside one prompt: the junction where a new prompt leaves the cached one
++# (--checkpoint-junction-min) and periodic checkpoints (--checkpoint-every).
++#
++# Needs a model whose memory cannot be rolled back (recurrent / DeltaNet layers, or sliding-window attention).
++# The tiny preset models are downloaded from Hugging Face; LLAMA_TEST_HYBRID_GGUF names a local one instead.
++# Raw token prompts to /completion carry no chat messages, so there are no user-message starts: every checkpoint
++# here comes from the prompt end or from the two options under test.
++MODEL = os.environ.get("LLAMA_TEST_HYBRID_GGUF")
++pytestmark = pytest.mark.skipif(not MODEL, reason="set LLAMA_TEST_HYBRID_GGUF to a hybrid or SWA model")
++
++os.environ.setdefault("PORT", os.environ.get("LLAMA_SERVER_TEST_PORT_BASE", "8090"))
++
++
++@pytest.fixture(autouse=True)
++def stop_servers():
++    # the same as conftest.py's fixture, so the file also runs with --noconftest (no preset downloads)
++    yield
++    for s in set(server_instances):
++        s.stop()
++
++
++def start(checkpoint_every=None, checkpoint_junction_min=None, n_ubatch=16):
++    server = ServerProcess()
++    server.model_hf_repo = None
++    server.model_hf_file = None
++    server.model_file = MODEL
++    server.n_ctx = 4096
++    server.n_batch = 64
++    server.n_ubatch = n_ubatch
++    server.n_slots = 1
++    server.n_gpu_layer = 99
++    server.cache_ram = 0
++    server.temperature = 0.0
++    server.seed = 42
++    server.checkpoint_every = checkpoint_every
++    server.checkpoint_junction_min = checkpoint_junction_min
++    server.start()
++    return server
++
++
++def complete(server, prompt, cache_prompt=True, n_predict=1):
++    res = server.make_request("POST", "/completion", data={
++        "prompt": prompt,
++        "n_predict": n_predict,
++        "cache_prompt": cache_prompt,
++        "return_tokens": True,
++    })
++    assert res.status_code == 200
++    return res.body
++
++
++def reuses_up_to(cache_n, pos):
++    # a sliding-window model restores one token before its checkpoint (as in test_completion_checkpoint_kept_after_restore)
++    return pos - 1 <= cache_n <= pos
++
++
++def tokens(start, n):
++    return [start + i for i in range(n)]
++
++
++def three_prompts(n_shared):
++    """The same front, then three different 300-token tails (each longer than n_ubatch + 4, so no checkpoint near
++    the prompt end lands inside the shared front)."""
++    front = tokens(1000, n_shared)
++    return [front + tokens(3000 + 400 * k, 300) for k in range(3)]
++
++
++# the second prompt leaves the first inside the shared front: a checkpoint at the junction lets the third reuse it
++def test_junction_checkpoint_is_reused_by_the_next_prompt():
++    server = start(checkpoint_junction_min=512)
++    p1, p2, p3 = three_prompts(600)
++    complete(server, p1)
++    # nothing at or below the junction to restore yet: the whole prompt is processed again
++    assert complete(server, p2)["timings"]["cache_n"] == 0
++    assert reuses_up_to(complete(server, p3)["timings"]["cache_n"], 600)
++
++
++# a junction closer than the minimum to what was reused gets no checkpoint
++def test_no_junction_checkpoint_below_the_minimum():
++    server = start(checkpoint_junction_min=512)
++    p1, p2, p3 = three_prompts(400)
++    complete(server, p1)
++    complete(server, p2)
++    assert complete(server, p3)["timings"]["cache_n"] == 0
++
++
++# both options off: placement as without them
++def test_options_off_place_no_checkpoint_inside_the_prompt():
++    server = start(checkpoint_every=0, checkpoint_junction_min=0)
++    p1, p2, p3 = three_prompts(600)
++    complete(server, p1)
++    complete(server, p2)
++    assert complete(server, p3)["timings"]["cache_n"] == 0
++
++
++# periodic checkpoints: a prompt that leaves the cached one at token 200 reuses up to the last multiple below it
++def test_periodic_checkpoints_inside_one_prompt():
++    server = start(checkpoint_every=64, checkpoint_junction_min=0)
++    front = tokens(1000, 200)
++    complete(server, front + tokens(3000, 100))
++    assert reuses_up_to(complete(server, front + tokens(5000, 100))["timings"]["cache_n"], 192)
++
++
++# restoring the junction checkpoint gives the same greedy tokens as processing the whole prompt
++def test_same_output_after_a_junction_restore():
++    # one token per ubatch, like the generated tokens: the runs with and without the cache use the same kernels
++    server = start(checkpoint_junction_min=512, n_ubatch=1)
++    p1, p2, p3 = three_prompts(600)
++    expected = complete(server, p3, cache_prompt=False, n_predict=8)
++    complete(server, p1)
++    complete(server, p2)
++    actual = complete(server, p3, n_predict=8)
++    assert reuses_up_to(actual["timings"]["cache_n"], 600)
++    assert actual["tokens"] == expected["tokens"]
+diff --git a/tools/server/tests/utils.py b/tools/server/tests/utils.py
+index ff71583..8a5234c 100644
+--- a/tools/server/tests/utils.py
++++ b/tools/server/tests/utils.py
+@@ -127,6 +127,8 @@ class ServerProcess:
+     media_path: str | None = None
+     sleep_idle_seconds: int | None = None
+     cache_ram: int | None = None
++    checkpoint_every: int | None = None
++    checkpoint_junction_min: int | None = None
+     override_kv: str | None = None
+     no_cache_idle_slots: bool = False
+     log_path: str | None = None
+@@ -316,6 +318,10 @@ class ServerProcess:
+             server_args.extend(["--sleep-idle-seconds", self.sleep_idle_seconds])
+         if self.cache_ram is not None:
+             server_args.extend(["--cache-ram", self.cache_ram])
++        if self.checkpoint_every is not None:
++            server_args.extend(["--checkpoint-every", self.checkpoint_every])
++        if self.checkpoint_junction_min is not None:
++            server_args.extend(["--checkpoint-junction-min", self.checkpoint_junction_min])
+         if self.override_kv:
+             server_args.extend(["--override-kv", self.override_kv])
+         if self.no_cache_idle_slots:
+-- 
+2.53.0
+

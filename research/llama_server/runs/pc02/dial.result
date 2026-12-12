@@ -1,0 +1,298 @@
+start 2026-12-08 08:44:04, swap used 1101 MiB, mem available 25502 MiB
+base: vram 7425 MiB, swap used 1101 MiB
+  base 0.04.769.794 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  base 0.04.769.797 I load_tensors:        CUDA0 model buffer size =  2362.70 MiB
+  base 0.04.975.893 I llama_kv_cache:      CUDA0 KV buffer size =  1360.00 MiB
+  base 0.04.976.827 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  base 0.04.978.440 I llama_kv_cache:      CUDA0 KV buffer size =   340.00 MiB
+  base 0.04.983.032 I impl:      CUDA0 MoE cache size =  1495.43 MiB for 20928.00 MiB of host experts, 90% of the misses on the CPU
+  base 0.05.071.766 I sched_reserve:      CUDA0 compute buffer size =   598.54 MiB
+  base 0.05.279.959 I llama_kv_cache:      CUDA0 KV buffer size =   136.00 MiB
+  base 0.05.283.377 I llama_kv_cache:      CUDA0 KV buffer size =    34.00 MiB
+  base 0.05.350.570 I sched_reserve:      CUDA0 compute buffer size =   714.97 MiB
+  base 0.05.352.512 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  base 0.05.459.385 I sched_reserve:      CUDA0 compute buffer size =   714.97 MiB
+base: SURVIVED the 60k probe; doc60k 61698 tokens 120.576 s, vram 7589 MiB
+decode base: chat 50.0 tok/s (2.33 tok/step)  code 57.9 tok/s (2.83 tok/step)  edit 78.0 tok/s (32.0 tok/step)
+prompts base (median s): new4k 8.45  agent 3.88  agent-replay 7.32  doc16k 2.52
+s-ncmoe40 mc1500: DID NOT START
+0.08.562.442 E common_speculative_init_result: failed to create MTP context
+0.08.562.443 E srv    load_model: failed to create MTP context
+0.08.563.082 E srv  server_run_i: exiting due to model loading error
+s-dub512: vram 7205 MiB, swap used 1101 MiB
+  s-dub512 0.02.571.474 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  s-dub512 0.02.571.476 I load_tensors:        CUDA0 model buffer size =  2362.70 MiB
+  s-dub512 0.02.775.857 I llama_kv_cache:      CUDA0 KV buffer size =  1360.00 MiB
+  s-dub512 0.02.776.814 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  s-dub512 0.02.778.427 I llama_kv_cache:      CUDA0 KV buffer size =   340.00 MiB
+  s-dub512 0.02.782.991 I impl:      CUDA0 MoE cache size =  1495.43 MiB for 20928.00 MiB of host experts, 90% of the misses on the CPU
+  s-dub512 0.02.863.882 I sched_reserve:      CUDA0 compute buffer size =   598.54 MiB
+  s-dub512 0.03.056.192 I llama_kv_cache:      CUDA0 KV buffer size =   136.00 MiB
+  s-dub512 0.03.059.481 I llama_kv_cache:      CUDA0 KV buffer size =    34.00 MiB
+  s-dub512 0.03.092.599 I sched_reserve:      CUDA0 compute buffer size =   494.50 MiB
+  s-dub512 0.03.094.397 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  s-dub512 0.03.151.084 I sched_reserve:      CUDA0 compute buffer size =   494.50 MiB
+s-dub512: frees 444 MiB vs base
+decode s-dub512: chat 49.4 tok/s (2.32 tok/step)  code 55.4 tok/s (2.78 tok/step)  edit 76.5 tok/s (32.0 tok/step)
+s-dub256: vram 7095 MiB, swap used 1101 MiB
+  s-dub256 0.02.520.826 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  s-dub256 0.02.520.829 I load_tensors:        CUDA0 model buffer size =  2362.70 MiB
+  s-dub256 0.02.725.533 I llama_kv_cache:      CUDA0 KV buffer size =  1360.00 MiB
+  s-dub256 0.02.726.454 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  s-dub256 0.02.728.030 I llama_kv_cache:      CUDA0 KV buffer size =   340.00 MiB
+  s-dub256 0.02.732.600 I impl:      CUDA0 MoE cache size =  1495.43 MiB for 20928.00 MiB of host experts, 90% of the misses on the CPU
+  s-dub256 0.02.814.707 I sched_reserve:      CUDA0 compute buffer size =   598.54 MiB
+  s-dub256 0.03.007.247 I llama_kv_cache:      CUDA0 KV buffer size =   136.00 MiB
+  s-dub256 0.03.010.451 I llama_kv_cache:      CUDA0 KV buffer size =    34.00 MiB
+  s-dub256 0.03.028.906 I sched_reserve:      CUDA0 compute buffer size =   384.27 MiB
+  s-dub256 0.03.030.782 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  s-dub256 0.03.067.430 I sched_reserve:      CUDA0 compute buffer size =   384.27 MiB
+s-dub256: frees 554 MiB vs base
+decode s-dub256: chat 50.2 tok/s (2.32 tok/step)  code 55.5 tok/s (2.78 tok/step)  edit 76.0 tok/s (32.0 tok/step)
+s-dkvq4: vram 7345 MiB, swap used 1101 MiB
+  s-dkvq4 0.02.517.118 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  s-dkvq4 0.02.517.121 I load_tensors:        CUDA0 model buffer size =  2362.70 MiB
+  s-dkvq4 0.02.722.513 I llama_kv_cache:      CUDA0 KV buffer size =  1360.00 MiB
+  s-dkvq4 0.02.723.447 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  s-dkvq4 0.02.725.047 I llama_kv_cache:      CUDA0 KV buffer size =   340.00 MiB
+  s-dkvq4 0.02.729.634 I impl:      CUDA0 MoE cache size =  1495.43 MiB for 20928.00 MiB of host experts, 90% of the misses on the CPU
+  s-dkvq4 0.02.818.783 I sched_reserve:      CUDA0 compute buffer size =   598.54 MiB
+  s-dkvq4 0.03.027.238 I llama_kv_cache:      CUDA0 KV buffer size =    72.00 MiB
+  s-dkvq4 0.03.030.906 I llama_kv_cache:      CUDA0 KV buffer size =    18.00 MiB
+  s-dkvq4 0.03.099.755 I sched_reserve:      CUDA0 compute buffer size =   714.97 MiB
+  s-dkvq4 0.03.102.045 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  s-dkvq4 0.03.209.901 I sched_reserve:      CUDA0 compute buffer size =   714.97 MiB
+s-dkvq4: frees 304 MiB vs base
+decode s-dkvq4: chat 50.4 tok/s (2.35 tok/step)  code 53.8 tok/s (2.67 tok/step)  edit 75.8 tok/s (32.0 tok/step)
+s-kvu64k: vram 6155 MiB, swap used 1101 MiB
+  s-kvu64k 0.02.516.509 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  s-kvu64k 0.02.516.512 I load_tensors:        CUDA0 model buffer size =  2362.70 MiB
+  s-kvu64k 0.02.720.512 I llama_kv_cache:      CUDA0 KV buffer size =   680.00 MiB
+  s-kvu64k 0.02.721.429 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  s-kvu64k 0.02.722.236 I llama_kv_cache:      CUDA0 KV buffer size =   170.00 MiB
+  s-kvu64k 0.02.726.770 I impl:      CUDA0 MoE cache size =  1495.43 MiB for 20928.00 MiB of host experts, 90% of the misses on the CPU
+  s-kvu64k 0.02.810.351 I sched_reserve:      CUDA0 compute buffer size =   536.54 MiB
+  s-kvu64k 0.03.002.019 I llama_kv_cache:      CUDA0 KV buffer size =    68.00 MiB
+  s-kvu64k 0.03.003.867 I llama_kv_cache:      CUDA0 KV buffer size =    17.00 MiB
+  s-kvu64k 0.03.067.501 I sched_reserve:      CUDA0 compute buffer size =   442.97 MiB
+  s-kvu64k 0.03.069.773 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  s-kvu64k 0.03.176.148 I sched_reserve:      CUDA0 compute buffer size =   442.97 MiB
+s-kvu64k: frees 1494 MiB vs base
+decode s-kvu64k: chat 50.0 tok/s (2.32 tok/step)  code 54.9 tok/s (2.78 tok/step)  edit 75.6 tok/s (32.0 tok/step)
+s-kvu96k: vram 7203 MiB, swap used 1101 MiB
+  s-kvu96k 0.02.586.291 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  s-kvu96k 0.02.586.294 I load_tensors:        CUDA0 model buffer size =  2362.70 MiB
+  s-kvu96k 0.02.790.523 I llama_kv_cache:      CUDA0 KV buffer size =  1020.00 MiB
+  s-kvu96k 0.02.791.457 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  s-kvu96k 0.02.792.661 I llama_kv_cache:      CUDA0 KV buffer size =   255.00 MiB
+  s-kvu96k 0.02.797.212 I impl:      CUDA0 MoE cache size =  1495.43 MiB for 20928.00 MiB of host experts, 90% of the misses on the CPU
+  s-kvu96k 0.02.898.923 I sched_reserve:      CUDA0 compute buffer size =   951.41 MiB
+  s-kvu96k 0.03.085.889 I llama_kv_cache:      CUDA0 KV buffer size =   102.00 MiB
+  s-kvu96k 0.03.088.458 I llama_kv_cache:      CUDA0 KV buffer size =    25.50 MiB
+  s-kvu96k 0.03.170.761 I sched_reserve:      CUDA0 compute buffer size =   611.97 MiB
+  s-kvu96k 0.03.172.672 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  s-kvu96k 0.03.294.662 I sched_reserve:      CUDA0 compute buffer size =   611.97 MiB
+s-kvu96k: frees 446 MiB vs base
+decode s-kvu96k: chat 49.6 tok/s (2.32 tok/step)  code 54.8 tok/s (2.78 tok/step)  edit 75.5 tok/s (32.0 tok/step)
+v64-at1500: vram 6461 MiB, swap used 1101 MiB
+  v64-at1500 0.02.795.103 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  v64-at1500 0.02.795.104 I load_tensors:        CUDA0 model buffer size =  2890.70 MiB
+  v64-at1500 0.03.037.820 I llama_kv_cache:      CUDA0 KV buffer size =   680.00 MiB
+  v64-at1500 0.03.038.728 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  v64-at1500 0.03.039.549 I llama_kv_cache:      CUDA0 KV buffer size =   170.00 MiB
+  v64-at1500 0.03.044.146 I impl:      CUDA0 MoE cache size =  1498.15 MiB for 20400.00 MiB of host experts, 90% of the misses on the CPU
+  v64-at1500 0.03.128.052 I sched_reserve:      CUDA0 compute buffer size =   536.54 MiB
+  v64-at1500 0.03.319.267 I llama_kv_cache:      CUDA0 KV buffer size =    36.00 MiB
+  v64-at1500 0.03.321.064 I llama_kv_cache:      CUDA0 KV buffer size =     9.00 MiB
+  v64-at1500 0.03.339.672 I sched_reserve:      CUDA0 compute buffer size =   256.27 MiB
+  v64-at1500 0.03.341.524 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  v64-at1500 0.03.376.995 I sched_reserve:      CUDA0 compute buffer size =   256.27 MiB
+v64: frees 1188 MiB at cache 1500
+v64-mc2838: vram 7795 MiB, swap used 1101 MiB
+  v64-mc2838 0.02.823.345 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  v64-mc2838 0.02.823.347 I load_tensors:        CUDA0 model buffer size =  2890.70 MiB
+  v64-mc2838 0.03.066.296 I llama_kv_cache:      CUDA0 KV buffer size =   680.00 MiB
+  v64-mc2838 0.03.067.231 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  v64-mc2838 0.03.068.034 I llama_kv_cache:      CUDA0 KV buffer size =   170.00 MiB
+  v64-mc2838 0.03.075.965 I impl:      CUDA0 MoE cache size =  2832.91 MiB for 20400.00 MiB of host experts, 90% of the misses on the CPU
+  v64-mc2838 0.03.160.033 I sched_reserve:      CUDA0 compute buffer size =   536.54 MiB
+  v64-mc2838 0.03.349.923 I llama_kv_cache:      CUDA0 KV buffer size =    36.00 MiB
+  v64-mc2838 0.03.351.718 I llama_kv_cache:      CUDA0 KV buffer size =     9.00 MiB
+  v64-mc2838 0.03.370.267 I sched_reserve:      CUDA0 compute buffer size =   256.27 MiB
+  v64-mc2838 0.03.372.035 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  v64-mc2838 0.03.407.339 I sched_reserve:      CUDA0 compute buffer size =   256.27 MiB
+v64-mc2838: CRASHED in the 60k probe
+0.01.013.049 W common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort
+/opt/llama/llama.cpp/ggml/src/ggml-cuda/ggml-cuda.cu:117: CUDA error
+0.05.515.040 E CUDA error: out of memory
+v64-mc2688: vram 7645 MiB, swap used 1101 MiB
+  v64-mc2688 0.02.818.341 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  v64-mc2688 0.02.818.342 I load_tensors:        CUDA0 model buffer size =  2890.70 MiB
+  v64-mc2688 0.03.061.141 I llama_kv_cache:      CUDA0 KV buffer size =   680.00 MiB
+  v64-mc2688 0.03.062.059 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  v64-mc2688 0.03.062.850 I llama_kv_cache:      CUDA0 KV buffer size =   170.00 MiB
+  v64-mc2688 0.03.070.376 I impl:      CUDA0 MoE cache size =  2683.50 MiB for 20400.00 MiB of host experts, 90% of the misses on the CPU
+  v64-mc2688 0.03.153.391 I sched_reserve:      CUDA0 compute buffer size =   536.54 MiB
+  v64-mc2688 0.03.341.969 I llama_kv_cache:      CUDA0 KV buffer size =    36.00 MiB
+  v64-mc2688 0.03.343.789 I llama_kv_cache:      CUDA0 KV buffer size =     9.00 MiB
+  v64-mc2688 0.03.362.309 I sched_reserve:      CUDA0 compute buffer size =   256.27 MiB
+  v64-mc2688 0.03.364.118 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  v64-mc2688 0.03.399.222 I sched_reserve:      CUDA0 compute buffer size =   256.27 MiB
+v64-mc2688: SURVIVED the 60k probe; doc60k 61705 tokens 114.478 s, vram 7835 MiB
+v64: MoE cache 2688 MiB
+decode v64: chat 63.5 tok/s (2.39 tok/step)  code 64.7 tok/s (2.68 tok/step)
+prompts v64 (median s): 
+v96-at1500: vram 7433 MiB, swap used 1102 MiB
+  v96-at1500 0.04.933.532 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  v96-at1500 0.04.933.534 I load_tensors:        CUDA0 model buffer size =  2890.70 MiB
+  v96-at1500 0.05.175.613 I llama_kv_cache:      CUDA0 KV buffer size =  1020.00 MiB
+  v96-at1500 0.05.176.585 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  v96-at1500 0.05.177.842 I llama_kv_cache:      CUDA0 KV buffer size =   255.00 MiB
+  v96-at1500 0.05.182.475 I impl:      CUDA0 MoE cache size =  1498.15 MiB for 20400.00 MiB of host experts, 90% of the misses on the CPU
+  v96-at1500 0.05.294.002 I sched_reserve:      CUDA0 compute buffer size =   951.41 MiB
+  v96-at1500 0.05.494.814 I llama_kv_cache:      CUDA0 KV buffer size =    54.00 MiB
+  v96-at1500 0.05.497.375 I llama_kv_cache:      CUDA0 KV buffer size =    13.50 MiB
+  v96-at1500 0.05.522.641 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+  v96-at1500 0.05.524.530 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  v96-at1500 0.05.570.215 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+v96: frees 216 MiB at cache 1500
+v96-mc1866: vram 7797 MiB, swap used 1102 MiB
+  v96-mc1866 0.02.901.831 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  v96-mc1866 0.02.901.833 I load_tensors:        CUDA0 model buffer size =  2890.70 MiB
+  v96-mc1866 0.03.142.056 I llama_kv_cache:      CUDA0 KV buffer size =  1020.00 MiB
+  v96-mc1866 0.03.142.986 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  v96-mc1866 0.03.144.191 I llama_kv_cache:      CUDA0 KV buffer size =   255.00 MiB
+  v96-mc1866 0.03.149.684 I impl:      CUDA0 MoE cache size =  1862.70 MiB for 20400.00 MiB of host experts, 90% of the misses on the CPU
+  v96-mc1866 0.03.253.645 I sched_reserve:      CUDA0 compute buffer size =   951.41 MiB
+  v96-mc1866 0.03.437.559 I llama_kv_cache:      CUDA0 KV buffer size =    54.00 MiB
+  v96-mc1866 0.03.439.998 I llama_kv_cache:      CUDA0 KV buffer size =    13.50 MiB
+  v96-mc1866 0.03.463.567 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+  v96-mc1866 0.03.465.329 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  v96-mc1866 0.03.508.012 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+v96-mc1866: CRASHED in the 60k probe
+0.00.997.734 W common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort
+/opt/llama/llama.cpp/ggml/src/ggml-cuda/ggml-cuda.cu:117: CUDA error
+0.05.614.476 E CUDA error: out of memory
+v96-mc1716: vram 7647 MiB, swap used 1102 MiB
+  v96-mc1716 0.02.924.342 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  v96-mc1716 0.02.924.344 I load_tensors:        CUDA0 model buffer size =  2890.70 MiB
+  v96-mc1716 0.03.167.054 I llama_kv_cache:      CUDA0 KV buffer size =  1020.00 MiB
+  v96-mc1716 0.03.167.987 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  v96-mc1716 0.03.169.166 I llama_kv_cache:      CUDA0 KV buffer size =   255.00 MiB
+  v96-mc1716 0.03.174.295 I impl:      CUDA0 MoE cache size =  1713.28 MiB for 20400.00 MiB of host experts, 90% of the misses on the CPU
+  v96-mc1716 0.03.287.655 I sched_reserve:      CUDA0 compute buffer size =   951.41 MiB
+  v96-mc1716 0.03.481.717 I llama_kv_cache:      CUDA0 KV buffer size =    54.00 MiB
+  v96-mc1716 0.03.484.319 I llama_kv_cache:      CUDA0 KV buffer size =    13.50 MiB
+  v96-mc1716 0.03.509.572 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+  v96-mc1716 0.03.511.465 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  v96-mc1716 0.03.557.135 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+v96-mc1716: SURVIVED the 60k probe; doc60k 61705 tokens 114.856 s, vram 7823 MiB
+v96: MoE cache 1716 MiB
+decode v96: chat 56.7 tok/s (2.39 tok/step)  code 57.6 tok/s (2.69 tok/step)
+prompts v96 (median s): 
+v96-share0.95: vram 7647 MiB, swap used 1102 MiB
+  v96-share0.95 0.02.895.095 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  v96-share0.95 0.02.895.096 I load_tensors:        CUDA0 model buffer size =  2890.70 MiB
+  v96-share0.95 0.03.143.920 I llama_kv_cache:      CUDA0 KV buffer size =  1020.00 MiB
+  v96-share0.95 0.03.144.878 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  v96-share0.95 0.03.146.349 I llama_kv_cache:      CUDA0 KV buffer size =   255.00 MiB
+  v96-share0.95 0.03.151.516 I impl:      CUDA0 MoE cache size =  1713.28 MiB for 20400.00 MiB of host experts, 95% of the misses on the CPU
+  v96-share0.95 0.03.264.500 I sched_reserve:      CUDA0 compute buffer size =   951.41 MiB
+  v96-share0.95 0.03.464.423 I llama_kv_cache:      CUDA0 KV buffer size =    54.00 MiB
+  v96-share0.95 0.03.467.239 I llama_kv_cache:      CUDA0 KV buffer size =    13.50 MiB
+  v96-share0.95 0.03.492.626 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+  v96-share0.95 0.03.494.626 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  v96-share0.95 0.03.540.732 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+decode v96-share0.95: chat 58.2 tok/s (2.36 tok/step)  code 63.6 tok/s (2.65 tok/step)  edit 82.1 tok/s (32.0 tok/step)
+v96-share0.97: vram 7647 MiB, swap used 1102 MiB
+  v96-share0.97 0.02.897.905 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  v96-share0.97 0.02.897.907 I load_tensors:        CUDA0 model buffer size =  2890.70 MiB
+  v96-share0.97 0.03.145.647 I llama_kv_cache:      CUDA0 KV buffer size =  1020.00 MiB
+  v96-share0.97 0.03.146.682 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  v96-share0.97 0.03.147.874 I llama_kv_cache:      CUDA0 KV buffer size =   255.00 MiB
+  v96-share0.97 0.03.153.029 I impl:      CUDA0 MoE cache size =  1713.28 MiB for 20400.00 MiB of host experts, 97% of the misses on the CPU
+  v96-share0.97 0.03.266.711 I sched_reserve:      CUDA0 compute buffer size =   951.41 MiB
+  v96-share0.97 0.03.462.057 I llama_kv_cache:      CUDA0 KV buffer size =    54.00 MiB
+  v96-share0.97 0.03.464.730 I llama_kv_cache:      CUDA0 KV buffer size =    13.50 MiB
+  v96-share0.97 0.03.490.071 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+  v96-share0.97 0.03.492.011 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  v96-share0.97 0.03.538.191 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+decode v96-share0.97: chat 58.7 tok/s (2.39 tok/step)  code 60.3 tok/s (2.77 tok/step)  edit 81.3 tok/s (32.0 tok/step)
+pinned: swap used before 1102 MiB
+v96-pinned: vram 7687 MiB, swap used 1102 MiB
+  v96-pinned 0.13.533.782 I load_tensors:        CUDA0 model buffer size =  2890.70 MiB
+  v96-pinned 0.13.533.782 I load_tensors:    CUDA_Host model buffer size = 20672.81 MiB
+  v96-pinned 0.59.008.275 I llama_kv_cache:      CUDA0 KV buffer size =  1020.00 MiB
+  v96-pinned 0.59.009.477 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  v96-pinned 0.59.010.780 I llama_kv_cache:      CUDA0 KV buffer size =   255.00 MiB
+  v96-pinned 0.59.015.733 I impl:      CUDA0 MoE cache size =  1713.28 MiB for 20400.00 MiB of host experts, 90% of the misses on the CPU
+  v96-pinned 0.59.133.406 I sched_reserve:      CUDA0 compute buffer size =   951.41 MiB
+  v96-pinned 0.59.335.903 I llama_kv_cache:      CUDA0 KV buffer size =    54.00 MiB
+  v96-pinned 0.59.339.001 I llama_kv_cache:      CUDA0 KV buffer size =    13.50 MiB
+  v96-pinned 0.59.367.456 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+  v96-pinned 0.59.369.742 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  v96-pinned 0.59.421.835 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+v96-pinned: CRASHED in the 60k probe
+0.00.981.283 W common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort
+/opt/llama/llama.cpp/ggml/src/ggml-cuda/ggml-cuda.cu:117: CUDA error
+1.09.901.335 E CUDA error: out of memory
+pinned: swap used after 1102 MiB, mem available 27845 MiB
+he-greedy: vram 7647 MiB, swap used 1102 MiB
+  he-greedy 0.45.113.435 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  he-greedy 0.45.113.436 I load_tensors:        CUDA0 model buffer size =  2890.70 MiB
+  he-greedy 0.45.368.504 I llama_kv_cache:      CUDA0 KV buffer size =  1020.00 MiB
+  he-greedy 0.45.369.584 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  he-greedy 0.45.370.942 I llama_kv_cache:      CUDA0 KV buffer size =   255.00 MiB
+  he-greedy 0.45.376.082 I impl:      CUDA0 MoE cache size =  1713.28 MiB for 20400.00 MiB of host experts, 90% of the misses on the CPU
+  he-greedy 0.45.493.801 I sched_reserve:      CUDA0 compute buffer size =   951.41 MiB
+  he-greedy 0.45.728.195 I llama_kv_cache:      CUDA0 KV buffer size =    54.00 MiB
+  he-greedy 0.45.731.555 I llama_kv_cache:      CUDA0 KV buffer size =    13.50 MiB
+  he-greedy 0.45.762.913 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+  he-greedy 0.45.765.344 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  he-greedy 0.45.821.947 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+sampled he-greedy: 39 / 41 pass, median 74.9 tok/s
+he-prob: vram 7647 MiB, swap used 1102 MiB
+  he-prob 0.02.691.675 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  he-prob 0.02.691.676 I load_tensors:        CUDA0 model buffer size =  2890.70 MiB
+  he-prob 0.02.938.749 I llama_kv_cache:      CUDA0 KV buffer size =  1020.00 MiB
+  he-prob 0.02.939.663 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  he-prob 0.02.940.882 I llama_kv_cache:      CUDA0 KV buffer size =   255.00 MiB
+  he-prob 0.02.945.948 I impl:      CUDA0 MoE cache size =  1713.28 MiB for 20400.00 MiB of host experts, 90% of the misses on the CPU
+  he-prob 0.03.049.880 I sched_reserve:      CUDA0 compute buffer size =   951.41 MiB
+  he-prob 0.03.236.457 I llama_kv_cache:      CUDA0 KV buffer size =    54.00 MiB
+  he-prob 0.03.238.872 I llama_kv_cache:      CUDA0 KV buffer size =    13.50 MiB
+  he-prob 0.03.262.517 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+  he-prob 0.03.264.283 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  he-prob 0.03.307.086 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+sampled he-prob: 38 / 41 pass, median 74.4 tok/s
+v96-spin: vram 7647 MiB, swap used 1102 MiB
+  v96-spin 0.02.719.619 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  v96-spin 0.02.719.620 I load_tensors:        CUDA0 model buffer size =  2890.70 MiB
+  v96-spin 0.02.965.943 I llama_kv_cache:      CUDA0 KV buffer size =  1020.00 MiB
+  v96-spin 0.02.966.872 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  v96-spin 0.02.968.120 I llama_kv_cache:      CUDA0 KV buffer size =   255.00 MiB
+  v96-spin 0.02.973.214 I impl:      CUDA0 MoE cache size =  1713.28 MiB for 20400.00 MiB of host experts, 90% of the misses on the CPU
+  v96-spin 0.03.076.603 I sched_reserve:      CUDA0 compute buffer size =   951.41 MiB
+  v96-spin 0.03.267.152 I llama_kv_cache:      CUDA0 KV buffer size =    54.00 MiB
+  v96-spin 0.03.269.653 I llama_kv_cache:      CUDA0 KV buffer size =    13.50 MiB
+  v96-spin 0.03.293.343 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+  v96-spin 0.03.295.112 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  v96-spin 0.03.338.164 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+decode v96-spin: chat 56.3 tok/s (2.36 tok/step)  code 61.0 tok/s (2.74 tok/step)  edit 83.6 tok/s (32.0 tok/step)
+v96-pin12: vram 7647 MiB, swap used 1102 MiB
+  v96-pin12 0.02.667.391 I load_tensors:   CPU_Mapped model buffer size = 20400.00 MiB
+  v96-pin12 0.02.667.393 I load_tensors:        CUDA0 model buffer size =  2890.70 MiB
+  v96-pin12 0.02.913.813 I llama_kv_cache:      CUDA0 KV buffer size =  1020.00 MiB
+  v96-pin12 0.02.914.817 I llama_memory_recurrent:      CUDA0 RS buffer size =   136.26 MiB
+  v96-pin12 0.02.916.099 I llama_kv_cache:      CUDA0 KV buffer size =   255.00 MiB
+  v96-pin12 0.02.921.180 I impl:      CUDA0 MoE cache size =  1713.28 MiB for 20400.00 MiB of host experts, 90% of the misses on the CPU
+  v96-pin12 0.03.024.372 I sched_reserve:      CUDA0 compute buffer size =   951.41 MiB
+  v96-pin12 0.03.215.002 I llama_kv_cache:      CUDA0 KV buffer size =    54.00 MiB
+  v96-pin12 0.03.217.730 I llama_kv_cache:      CUDA0 KV buffer size =    13.50 MiB
+  v96-pin12 0.03.243.662 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+  v96-pin12 0.03.245.751 I h_nextn_dev_alloc:      CUDA0 h_nextn buffer size =    64.06 MiB
+  v96-pin12 0.03.292.295 I sched_reserve:      CUDA0 compute buffer size =   369.27 MiB
+decode v96-pin12: chat 58.0 tok/s (2.36 tok/step)  code 62.1 tok/s (2.74 tok/step)  edit 83.3 tok/s (32.0 tok/step)
+swap used at the end 1102 MiB (start 1101)
+qwen4-server: {"status":"ok"}
+done 2026-12-08 09:15:23

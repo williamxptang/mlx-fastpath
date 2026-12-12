@@ -1,0 +1,76 @@
+From 84287296612b8a81b820b8b7373278e1af67e796 Mon Sep 17 00:00:00 2001
+From: WilliamXP <238735355+williamxptang@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 00:34:44 +0800
+Subject: [PATCH 1/2] measurement only: the CUDA graph warm-up line names the
+ graph size
+
+---
+ src/ggml-cuda/ggml-cuda.cu | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/ggml-cuda/ggml-cuda.cu b/src/ggml-cuda/ggml-cuda.cu
+index 00163af..a75787d 100644
+--- a/src/ggml-cuda/ggml-cuda.cu
++++ b/src/ggml-cuda/ggml-cuda.cu
+@@ -4272,7 +4272,7 @@ static enum ggml_status ggml_backend_cuda_graph_compute(ggml_backend_t backend,
+                 // Warmup: need at least 2 calls with no property change on the 2nd call
+                 if (!properties_changed) {
+                     graph->warmup_complete = true;
+-                    GGML_LOG_DEBUG("%s: CUDA graph warmup complete\n", __func__);
++                    GGML_LOG_DEBUG("%s: CUDA graph warmup complete (%d nodes)\n", __func__, cgraph->n_nodes);
+                     use_cuda_graph = true;
+                     cuda_graph_update_required = true;
+                 }
+-- 
+2.53.0
+
+
+From a78d9478243122f149595f575ecf37a78503d492 Mon Sep 17 00:00:00 2001
+From: WilliamXP <238735355+williamxptang@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 00:38:23 +0800
+Subject: [PATCH 2/2] measurement only: BREEZE_GRAPH_TRACE prints each CUDA
+ graph call (key, nodes, warm-up, changed, first changed node)
+
+---
+ src/ggml-cuda/ggml-cuda.cu | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/src/ggml-cuda/ggml-cuda.cu b/src/ggml-cuda/ggml-cuda.cu
+index a75787d..7fbd6f1 100644
+--- a/src/ggml-cuda/ggml-cuda.cu
++++ b/src/ggml-cuda/ggml-cuda.cu
+@@ -2586,8 +2586,10 @@ static const void * ggml_cuda_graph_get_key(ggml_cgraph * cgraph) {
+     return cgraph->nodes[0];
+ }
+ 
++static int g_trace_first_diff = -1; // measurement only
+ static bool ggml_cuda_graph_update_required(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgraph) {
+     bool res = false;
++    g_trace_first_diff = -1;
+ 
+     const void * graph_key = ggml_cuda_graph_get_key(cgraph);
+     ggml_cuda_graph * graph = cuda_ctx->cuda_graph(graph_key);
+@@ -2620,6 +2622,7 @@ static bool ggml_cuda_graph_update_required(ggml_backend_cuda_context * cuda_ctx
+         }
+ 
+         if (res || memcmp(&graph->node_props[i], &prop, sizeof(prop)) != 0) {
++            if (!res) g_trace_first_diff = i;
+             graph->node_props[i] = prop;
+             res = true;
+         }
+@@ -4267,6 +4270,12 @@ static enum ggml_status ggml_backend_cuda_graph_compute(ggml_backend_t backend,
+         const bool graph_compatible = ggml_cuda_graph_check_compability(cgraph);
+         if (graph_compatible) {
+             const bool properties_changed = ggml_cuda_graph_update_required(cuda_ctx, cgraph);
++            static const bool trace = getenv("BREEZE_GRAPH_TRACE") != nullptr;
++            if (trace) {
++                const int d = g_trace_first_diff;
++                fprintf(stderr, "TRACE key=%p nodes=%d warm=%d changed=%d diff=%d op=%s\n", graph_key, cgraph->n_nodes,
++                        (int) graph->warmup_complete, (int) properties_changed, d, d >= 0 ? ggml_op_desc(cgraph->nodes[d]) : "-");
++            }
+ 
+             if (!graph->warmup_complete) {
+                 // Warmup: need at least 2 calls with no property change on the 2nd call
+-- 
+2.53.0
+

@@ -1,0 +1,28 @@
+# counting build: fork 8d3db28 (branch fp-speech-count), ggml d5bf3ae; config attn; en-long, rose, seed 42, --max-new 1100 --split-chars 0; 2026-12-10 00:34:00
+# note added after the run: the header's shas are the commits checked out then; the counting code (and ggml's warm-up line with the node count) was in the working tree, uncommitted, and was committed unchanged right after the runs as fork 89ed2d3 / ggml 8428729 (patches/0003 first commit, patches/0004 first commit)
+generated 0.08 sggml_backend_cuda_graph_compute: CUDA graph warmup complete (2714 nodes)
+generated 0.24 sggml_backend_cuda_graph_compute: CUDA graph warmup complete (6 nodes)
+generated 0.48 sggml_backend_cuda_graph_compute: CUDA graph warmup complete (6 nodes)
+generated 0.88 sggml_backend_cuda_graph_compute: CUDA graph warmup complete (6 nodes)
+ggml_backend_cuda_graph_compute: CUDA graph warmup complete (6 nodes)
+generated 1.44 sggml_backend_cuda_graph_compute: CUDA graph warmup complete (6 nodes)
+generated 2.24 sggml_backend_cuda_graph_compute: CUDA graph warmup complete (6 nodes)
+generated 3.36 sggml_backend_cuda_graph_compute: CUDA graph warmup complete (6 nodes)
+generated 6.88 sggml_backend_cuda_graph_compute: CUDA graph warmup complete (6 nodes)
+ggml_backend_cuda_graph_compute: CUDA graph warmup complete (6 nodes)
+ggml_backend_cuda_graph_compute: CUDA graph warmup complete (6 nodes)
+generated 8.88 sggml_backend_cuda_graph_compute: CUDA graph warmup complete (1162 nodes)
+generated 10.88 sggml_backend_cuda_graph_compute: CUDA graph warmup complete (6 nodes)
+ggml_backend_cuda_graph_compute: CUDA graph warmup complete (6 nodes)
+generated 12.88 sggml_backend_cuda_graph_compute: CUDA graph warmup complete (1162 nodes)
+generated 14.88 sggml_backend_cuda_graph_compute: CUDA graph warmup complete (6 nodes)
+ggml_backend_cuda_graph_compute: CUDA graph warmup complete (6 nodes)
+generated 34.88 sggml_backend_cuda_graph_compute: CUDA graph warmup complete (6 nodes)
+generated 38.88 sggml_backend_cuda_graph_compute: CUDA graph warmup reset
+counts: 1541 graph computes, 2062 GPU reads over 503 frames (3.06 / 4.10 per frame)
+time to first audio 853 ms over 26 flushes
+  first vocoder         11.0 ms  (1 frames)
+  backbone decode     3520.8 ms  (7.00 ms/frame)
+  depth decode        9289.1 ms  (18.47 ms/frame)
+  vocoder              735.7 ms  (1.46 ms/frame)
+  503 frames, 40.24 s audio

@@ -1,0 +1,24 @@
+# Tests seen failing (v0.1.6 code): each break applied alone, tests/test_prompt_cache.py run, code restored
+
+| Break | Failing tests |
+|---|---|
+| entries saved at full prompt length | test_repeated_prompt_prefills_one_token_and_gives_the_same_tokens, test_follow_up_turn_prefills_only_the_new_tokens, test_follow_up_that_replays_the_answer_differently_reuses_the_conversation, test_new_conversation_reuses_the_saved_system_turn, test_checkpoint_adding_fewer_than_min_tokens_is_not_saved, test_least_recently_used_entry_is_evicted_first, test_stored_states_and_working_copy_stay_within_the_budget, test_fetched_copy_counts_against_the_budget, test_growing_working_copy_evicts_even_without_a_new_checkpoint, test_budget_holds_between_prefill_chunks, test_attention_only_model_reuses_a_longer_prompt_cut_back, test_refused_entry_still_evicts_to_make_room_for_the_working_copy, test_state_larger_than_the_budget_is_not_saved, test_entries_are_kept_apart_per_model, test_a_new_model_with_a_freed_models_id_starts_empty, test_kv_bits_reaches_the_engine_on_the_cached_path, test_quantised_kv_gives_the_uncached_tokens_and_stores_bf16, test_ngram_generation_reuses_the_cache |
+| no end-of-last-turn checkpoint | test_follow_up_that_replays_the_answer_differently_reuses_the_conversation |
+| no end-of-first-turn checkpoint | test_new_conversation_reuses_the_saved_system_turn |
+| fetch makes no room for its copy | test_fetched_copy_counts_against_the_budget |
+| working copy not counted on save | test_stored_states_and_working_copy_stay_within_the_budget |
+| no budget check per prefill chunk | test_growing_working_copy_evicts_even_without_a_new_checkpoint, test_budget_holds_between_prefill_chunks, test_refused_entry_still_evicts_to_make_room_for_the_working_copy |
+| hit does not refresh LRU order | test_least_recently_used_entry_is_evicted_first |
+| key ignores the model | test_entries_are_kept_apart_per_model |
+| min_tokens not applied | test_checkpoint_adding_fewer_than_min_tokens_is_not_saved |
+| stored entries quantised | test_stored_states_and_working_copy_stay_within_the_budget, test_fetched_copy_counts_against_the_budget, test_growing_working_copy_evicts_even_without_a_new_checkpoint, test_budget_holds_between_prefill_chunks, test_attention_only_model_reuses_a_longer_prompt_cut_back, test_refused_entry_still_evicts_to_make_room_for_the_working_copy, test_quantised_kv_gives_the_uncached_tokens_and_stores_bf16 |
+| n-gram ignores the working cache | test_ngram_generation_reuses_the_cache |
+| generate ignores the working cache | test_repeated_prompt_prefills_one_token_and_gives_the_same_tokens, test_follow_up_turn_prefills_only_the_new_tokens, test_follow_up_that_replays_the_answer_differently_reuses_the_conversation, test_new_conversation_reuses_the_saved_system_turn, test_attention_only_model_reuses_a_longer_prompt_cut_back, test_state_larger_than_the_budget_is_not_saved, test_entries_are_kept_apart_per_model, test_a_new_model_with_a_freed_models_id_starts_empty, test_quantised_kv_gives_the_uncached_tokens_and_stores_bf16 |
+| model-id reuse does not reset | test_a_new_model_with_a_freed_models_id_starts_empty |
+| kv_bits not passed on the cached path | test_kv_bits_reaches_the_engine_on_the_cached_path, test_quantised_kv_gives_the_uncached_tokens_and_stores_bf16 |
+| budget checked once after prefill, not per chunk | test_budget_holds_between_prefill_chunks |
+| trimmable model gets every checkpoint | test_attention_only_model_reuses_a_longer_prompt_cut_back |
+| longer entry not cut back | test_attention_only_model_reuses_a_longer_prompt_cut_back |
+| cut-back entry covers one token too few | test_attention_only_model_reuses_a_longer_prompt_cut_back |
+| no early MTP check | test_depth_without_an_mtp_head_fails_before_any_prefill |
+| first turn ends at the second end-of-turn | test_new_conversation_reuses_the_saved_system_turn, test_end_of_turn_rule_matches_optiqs_server |

@@ -1,0 +1,40 @@
+{
+ "lite": {
+  "prefill_cold_s": 59.65,
+  "gpu_mib_awake": 7422,
+  "gpu_mib_asleep": 2268,
+  "sleep_s": 0.45,
+  "breeze_fits": true,
+  "wake_and_answer_s": 3.56,
+  "same_prompt_awake_s": 2.32,
+  "wake_cost_s": 1.24,
+  "conversation_kept": true,
+  "same_answer_as_awake": false,
+  "same_answer_as_cold_first": true,
+  "tok_s_awake": 58.3,
+  "tok_s_first_after_wake": 53.4,
+  "tok_s_warm_again": 58.0,
+  "no_room_status": 503,
+  "no_room_s": 10.0,
+  "after_no_room_status": 200
+ },
+ "fast": {
+  "prefill_cold_s": 41.89,
+  "gpu_mib_awake": 7310,
+  "gpu_mib_asleep": 2268,
+  "sleep_s": 0.46,
+  "breeze_fits": true,
+  "wake_and_answer_s": 3.14,
+  "same_prompt_awake_s": 2.21,
+  "wake_cost_s": 0.93,
+  "conversation_kept": true,
+  "same_answer_as_awake": false,
+  "same_answer_as_cold_first": true,
+  "tok_s_awake": 61.0,
+  "tok_s_first_after_wake": 57.6,
+  "tok_s_warm_again": 61.1,
+  "no_room_status": 503,
+  "no_room_s": 10.01,
+  "after_no_room_status": 200
+ }
+}

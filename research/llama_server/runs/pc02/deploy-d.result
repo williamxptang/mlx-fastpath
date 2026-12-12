@@ -1,0 +1,5 @@
+start 2026-12-08 11:36:59, swap used 1100 MiB, mem available 27126 MiB
+D up: vram 7469 MiB, swap used 1102 MiB, mem available 5648 MiB
+round 1 SURVIVED: doc60k 61698 tokens 86.524 s; after it edit 121.4 tok/s, code 68.9 tok/s, vram 7653 MiB, swap used 1102 MiB, mem available 4212 MiB
+round 2 SURVIVED: doc60k 61698 tokens 85.533 s; after it edit 114.3 tok/s, code 57.3 tok/s, vram 7653 MiB, swap used 1102 MiB, mem available 3908 MiB
+DEPLOYED D 2026-12-08 11:41:45: {"status":"ok"}

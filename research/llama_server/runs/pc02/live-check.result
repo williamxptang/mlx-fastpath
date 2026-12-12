@@ -1,0 +1,8 @@
+fast-np3: start 2026-12-08 12:46:57, mode: fast (active), health: {"status":"ok"} RAM available 5627 MiB swap used 1102 MiB VRAM 7527 MiB 
+fast-np3: round 1 SURVIVED: doc60k 61703 tokens 86.381 s; after it edit 121.6 tok/s, code 64.7 tok/s, RAM available 4129 MiB swap used 1102 MiB VRAM 7711 MiB 
+fast-np3: round 2 SURVIVED: doc60k 61703 tokens 87.199 s; after it edit 113.7 tok/s, code 56.5 tok/s, RAM available 3718 MiB swap used 1102 MiB VRAM 7711 MiB 
+fast-np3: PASSED 2026-12-08 12:50:45
+medium-lock: start 2026-12-08 19:18:27, mode: medium (active), health: {"status":"ok"} RAM available 15976 MiB swap used 1107 MiB VRAM 7597 MiB 
+medium-lock: round 1 SURVIVED: doc60k 61701 tokens 123.597 s; after it edit 79.7 tok/s, code 61.2 tok/s, RAM available 14518 MiB swap used 1107 MiB VRAM 7781 MiB 
+medium-lock: round 2 SURVIVED: doc60k 61701 tokens 130.103 s; after it edit 74.6 tok/s, code 51.8 tok/s, RAM available 14387 MiB swap used 1107 MiB VRAM 7781 MiB 
+medium-lock: PASSED 2026-12-08 19:23:45

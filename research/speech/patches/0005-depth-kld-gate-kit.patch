@@ -1,0 +1,508 @@
+From 5287e63d68ed0010f4d841004848e086f55954c4 Mon Sep 17 00:00:00 2001
+From: WilliamXP <238735355+williamxptang@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 01:06:44 +0800
+Subject: [PATCH 1/2] depth: an accuracy gate kit: BREEZE_DEPTH_DUMP dumps each
+ fused frame, breeze-depth-logits replays them teacher forced and writes each
+ step's sampling logits; the depth test checks the dump, the forcing and the
+ logits
+
+---
+ CMakeLists.txt                 |   4 ++
+ apps/depth_logits/main.cpp     |  56 ++++++++++++++++
+ include/breeze/depth_decoder.h |  24 +++++++
+ src/depth_decoder.cpp          | 115 ++++++++++++++++++++++++++++++++-
+ tests/depth_replay.cpp         |  66 +++++++++++++++++++
+ 5 files changed, 263 insertions(+), 2 deletions(-)
+ create mode 100644 apps/depth_logits/main.cpp
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index dabfa8f..f245e62 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -141,6 +141,10 @@ if(BREEZE_BUILD_CLI)
+     target_link_libraries(breeze-cli PRIVATE breeze_core)
+     breeze_utf8(breeze-cli)
+ 
++    add_executable(breeze-depth-logits apps/depth_logits/main.cpp)
++    target_link_libraries(breeze-depth-logits PRIVATE breeze_core)
++    breeze_utf8(breeze-depth-logits)
++
+     add_executable(breeze-convert apps/convert/main.cpp)
+     target_link_libraries(breeze-convert PRIVATE breeze_core)
+     breeze_utf8(breeze-convert)
+diff --git a/apps/depth_logits/main.cpp b/apps/depth_logits/main.cpp
+new file mode 100644
+index 0000000..dae5521
+--- /dev/null
++++ b/apps/depth_logits/main.cpp
+@@ -0,0 +1,56 @@
++// breeze-depth-logits: teacher forced depth decoder logits of frames dumped by BREEZE_DEPTH_DUMP, for an accuracy gate.
++// Every config replays the same frames under the same codes, so their token distributions can be compared position by
++// position (KLD). BREEZE_DEPTH_QKV / BREEZE_DEPTH_ATTN pick the graph as they do in generation.
++#include "breeze/depth_decoder.h"
++#include "breeze/model.h"
++
++#include <cstdint>
++#include <cstdio>
++#include <stdexcept>
++#include <string>
++
++using namespace breeze;
++
++int main(int argc, char ** argv) {
++    if (argc < 4 || (argc > 4 && std::string(argv[4]) != "--cpu")) {
++        std::fprintf(stderr, "usage: %s <model.gguf> <frames.bin> <logits.bin> [--cpu]\n"
++                             "writes per frame: int32 n_dist, int32 vocab, then n_dist x vocab float32 logits\n", argv[0]);
++        return 2;
++    }
++    const bool gpu = argc == 4;
++    try {
++        BreezeModel m;
++        if (!m.load(argv[1], gpu)) throw std::runtime_error("failed to load model");
++        long frames = 0;
++        {
++            DepthRunner r;
++            r.init(m, 2);
++            r.dump = nullptr; // never append the replayed frames to a dump
++            std::printf("backend %s, merged_qkv %d (stacked weights %s), one_attn %d\n", m.backend.name(),
++                        (int) r.opt.merged_qkv, r.wqkv.empty() ? "no" : "yes", (int) r.opt.one_attn);
++            FILE * in = std::fopen(argv[2], "rb");
++            if (!in) throw std::runtime_error(std::string("cannot read ") + argv[2]);
++            FILE * out = std::fopen(argv[3], "wb");
++            if (!out) { std::fclose(in); throw std::runtime_error(std::string("cannot write ") + argv[3]); }
++            const int32_t vs = m.cfg.audio_vocab_size;
++            DepthFrame fr;
++            try {
++                while (fr.read(in)) {
++                    const std::vector<float> l = r.forced_logits(m, fr);
++                    const int32_t head[2] = { (int32_t) (l.size() / vs), vs };
++                    if (std::fwrite(head, sizeof(head), 1, out) != 1 || std::fwrite(l.data(), sizeof(float), l.size(), out) != l.size())
++                        throw std::runtime_error("logits write failed");
++                    frames++;
++                }
++            } catch (...) { std::fclose(in); std::fclose(out); throw; }
++            std::fclose(in);
++            if (std::fclose(out) != 0) throw std::runtime_error("logits write failed");
++        }
++        m.free();
++        std::printf("%ld frames\n", frames);
++        return frames > 0 ? 0 : 1;
++    } catch (const std::exception & e) {
++        std::fprintf(stderr, "%s\n", e.what());
++        return 1;
++    }
++}
+diff --git a/include/breeze/depth_decoder.h b/include/breeze/depth_decoder.h
+index 1e205c4..ae0b7d2 100644
+--- a/include/breeze/depth_decoder.h
++++ b/include/breeze/depth_decoder.h
+@@ -3,6 +3,8 @@
+ #include "breeze/model.h"
+ #include "breeze/sampling.h"
+ 
++#include <cstdint>
++#include <cstdio>
+ #include <map>
+ #include <memory>
+ #include <random>
+@@ -28,6 +30,19 @@ struct DepthOptions {
+     static DepthOptions from_env();
+ };
+ 
++// one fused frame's inputs and the codes it drew, in the graph's row and stream order; BREEZE_DEPTH_DUMP=<file>
++// appends every frame run_batch runs, breeze-depth-logits replays them teacher forced (an accuracy gate's corpus)
++struct DepthFrame {
++    int n_plain = 0, n_cfg = 0, top_k = 0;
++    std::vector<int32_t> cb0;         // per row
++    std::vector<float> hidden;        // hidden_size floats per row
++    std::vector<float> noise;         // top_k per codebook step and stream
++    std::vector<float> cfg, inv_temp; // per stream
++    std::vector<int32_t> codes;       // per codebook step and stream
++    void write(FILE * f) const;
++    bool read(FILE * f); // false at the end of the file, throws on a broken record
++};
++
+ // every codebook step and its sampling in one graph, so a frame is a single submit and readback
+ struct DepthFused {
+     Graph graph{16384};
+@@ -42,6 +57,9 @@ struct DepthFused {
+     ggml_tensor * cfg = nullptr;
+     ggml_tensor * inv_temp = nullptr;
+     ggml_tensor * codes = nullptr;
++    // teacher forced graphs only: the codes that condition the steps, and each step's sampling logits
++    ggml_tensor * forced = nullptr;
++    ggml_tensor * logits = nullptr;
+     int top_k = 0;
+ };
+ 
+@@ -62,6 +80,8 @@ struct DepthRunner {
+     std::vector<float> freq_factors;
+     std::vector<std::unique_ptr<DepthStep>> steps;
+     std::map<std::tuple<int, int, int>, std::unique_ptr<DepthFused>> fused; // plain streams, cfg streams, top k
++    std::map<std::tuple<int, int, int>, std::unique_ptr<DepthFused>> teacher; // the same, teacher forced
++    FILE * dump = nullptr; // where run_batch appends its frames (BREEZE_DEPTH_DUMP); not owned
+ 
+     // BREEZE_DEPTH_QKV=1: each layer's q, k and v weights as one matrix (their rows in that order), one matvec
+     std::vector<ggml_tensor *> wqkv;
+@@ -81,6 +101,10 @@ struct DepthRunner {
+     // the fused graph over several streams at once, plain and cfg can share it
+     std::vector<std::vector<int>> run_batch(BreezeModel & m, const std::vector<DepthItem> & items, int top_k);
+ 
++    // teacher forced: the frame's own codes condition every step, as force does in run(); returns each step's
++    // sampling logits (after cfg and temperature, before top k): vocab-size floats per codebook step and stream
++    std::vector<float> forced_logits(BreezeModel & m, const DepthFrame & frame);
++
+     static SampleParams default_params(const BreezeModel & m);
+ 
+     // whether these sampling settings can use the fused graph
+diff --git a/src/depth_decoder.cpp b/src/depth_decoder.cpp
+index beec720..8becc51 100644
+--- a/src/depth_decoder.cpp
++++ b/src/depth_decoder.cpp
+@@ -19,6 +19,66 @@ static bool env_on(const char * name) {
+     return v && std::atoi(v) != 0;
+ }
+ 
++// BREEZE_DEPTH_DUMP=<file>: one file for the whole process, appended to
++static FILE * depth_dump_file() {
++    static FILE * f = [] {
++        const char * p = std::getenv("BREEZE_DEPTH_DUMP");
++        FILE * out = p && *p ? std::fopen(p, "ab") : nullptr;
++        if (p && *p && !out) throw std::runtime_error(std::string("cannot open BREEZE_DEPTH_DUMP ") + p);
++        return out;
++    }();
++    return f;
++}
++
++static const uint32_t DEPTH_FRAME_MAGIC = 0x31464442; // "BDF1"
++
++static void put(FILE * f, const void * p, size_t n) {
++    if (n && std::fwrite(p, 1, n, f) != n) throw std::runtime_error("depth frame write failed");
++}
++
++template <class T> static void put_vec(FILE * f, const std::vector<T> & v) {
++    const int64_t n = (int64_t) v.size();
++    put(f, &n, sizeof(n));
++    put(f, v.data(), v.size() * sizeof(T));
++}
++
++template <class T> static void get_vec(FILE * f, std::vector<T> & v) {
++    int64_t n = 0;
++    if (std::fread(&n, sizeof(n), 1, f) != 1 || n < 0 || n > (int64_t(1) << 28))
++        throw std::runtime_error("depth frame file is broken");
++    v.resize((size_t) n);
++    if (n && std::fread(v.data(), sizeof(T), (size_t) n, f) != (size_t) n) throw std::runtime_error("depth frame file is cut short");
++}
++
++void DepthFrame::write(FILE * f) const {
++    const int32_t head[4] = { (int32_t) DEPTH_FRAME_MAGIC, n_plain, n_cfg, top_k };
++    put(f, head, sizeof(head));
++    put_vec(f, cb0);
++    put_vec(f, hidden);
++    put_vec(f, noise);
++    put_vec(f, cfg);
++    put_vec(f, inv_temp);
++    put_vec(f, codes);
++    if (std::fflush(f) != 0) throw std::runtime_error("depth frame write failed");
++}
++
++bool DepthFrame::read(FILE * f) {
++    int32_t head[4];
++    const size_t got = std::fread(head, 1, sizeof(head), f);
++    if (got == 0 && std::feof(f)) return false;
++    if (got != sizeof(head) || (uint32_t) head[0] != DEPTH_FRAME_MAGIC) throw std::runtime_error("not a depth frame file");
++    n_plain = head[1];
++    n_cfg = head[2];
++    top_k = head[3];
++    get_vec(f, cb0);
++    get_vec(f, hidden);
++    get_vec(f, noise);
++    get_vec(f, cfg);
++    get_vec(f, inv_temp);
++    get_vec(f, codes);
++    return true;
++}
++
+ DepthOptions DepthOptions::from_env() {
+     DepthOptions o;
+     o.merged_qkv = env_on("BREEZE_DEPTH_QKV");
+@@ -84,6 +144,7 @@ void DepthRunner::init(BreezeModel & m, int n_branches, const DepthOptions & opt
+     opt = options;
+     opt.one_attn = opt.one_attn && backend_runs_depth_attn(m);
+     opt.merged_qkv = opt.merged_qkv || opt.one_attn;
++    dump = depth_dump_file();
+     const DepthConfig & c = m.cfg.dd;
+     const int nc = m.cfg.num_codebooks;
+     const int vs = m.cfg.audio_vocab_size;
+@@ -103,6 +164,7 @@ void DepthRunner::init(BreezeModel & m, int n_branches, const DepthOptions & opt
+ void DepthRunner::free() {
+     steps.clear();
+     fused.clear();
++    teacher.clear();
+     kv.free();
+     wqkv.clear();
+     if (wqkv_buf) ggml_backend_buffer_free(wqkv_buf);
+@@ -256,7 +318,8 @@ static std::unique_ptr<DepthStep> build_depth_step(BreezeModel & m, DepthRunner
+ }
+ 
+ // plain streams take the first rows, then each cfg stream takes a cond and an uncond row
+-static std::unique_ptr<DepthFused> build_depth_fused(BreezeModel & m, DepthRunner & r, int n_plain, int n_cfg, int top_k) {
++static std::unique_ptr<DepthFused> build_depth_fused(BreezeModel & m, DepthRunner & r, int n_plain, int n_cfg, int top_k,
++                                                     bool teacher = false) {
+     const DepthConfig & c = m.cfg.dd;
+     const int streams = n_plain + n_cfg;
+     const int rows = n_plain + 2 * n_cfg;
+@@ -275,6 +338,8 @@ static std::unique_ptr<DepthFused> build_depth_fused(BreezeModel & m, DepthRunne
+     f->noise = g.input_f32(std::vector<float>((size_t) top_k * (nc - 1) * streams), top_k, (nc - 1) * streams);
+     if (n_cfg > 0) f->cfg = g.input_f32(std::vector<float>(streams, 1.0f), streams);
+     f->inv_temp = g.input_f32(std::vector<float>(streams, 1.0f), streams);
++    if (teacher) f->forced = g.input_i32(std::vector<int32_t>((size_t) (nc - 1) * streams), (nc - 1) * streams);
++    ggml_tensor * logit_cols = nullptr;
+     ggml_tensor * ff = g.input_f32(r.freq_factors, (int) r.freq_factors.size());
+ 
+     const bool one_attn = r.opt.one_attn;
+@@ -345,6 +410,7 @@ static std::unique_ptr<DepthFused> build_depth_fused(BreezeModel & m, DepthRunne
+             }
+             ggml_tensor * temp_s = ggml_view_1d(ctx, f->inv_temp, 1, (size_t) s * sizeof(float));
+             l = ggml_reshape_2d(ctx, ggml_cont(ctx, ggml_mul(ctx, l, temp_s)), vs, 1);
++            if (teacher) logit_cols = logit_cols ? ggml_concat(ctx, logit_cols, l, 1) : l;
+ 
+             // gumbel max over the top k is the same draw as softmax sampling over them
+             ggml_tensor * top = ggml_top_k(ctx, l, top_k);
+@@ -354,11 +420,20 @@ static std::unique_ptr<DepthFused> build_depth_fused(BreezeModel & m, DepthRunne
+             ggml_tensor * pick = ggml_argmax(ctx, ggml_reshape_2d(ctx, noisy, top_k, 1));
+             ggml_tensor * code = ggml_get_rows(ctx, ggml_reshape_2d(ctx, top, 1, top_k), pick);
+             codes = codes ? ggml_concat(ctx, codes, code, 0) : code;
++            // teacher forced: the next step is conditioned on the given code, not on the drawn one
++            ggml_tensor * cond = teacher ? ggml_view_2d(ctx, f->forced, 1, 1, f->forced->nb[1],
++                                                        (size_t) (h * streams + s) * sizeof(int32_t))
++                                         : code;
+             for (int b = 0; b < (guided ? 2 : 1); b++)
+-                code_rows = code_rows ? ggml_concat(ctx, code_rows, code, 0) : code;
++                code_rows = code_rows ? ggml_concat(ctx, code_rows, cond, 0) : cond;
+         }
+     }
+     f->codes = codes;
++    if (teacher) {
++        f->logits = logit_cols;
++        ggml_set_output(logit_cols);
++        g.write(logit_cols);
++    }
+     g.prepare(m.backend, codes);
+     // BREEZE_GRAPH_STATS=1: how many nodes of each op the frame graph runs (views and reshapes launch nothing)
+     if (env_on("BREEZE_GRAPH_STATS")) {
+@@ -380,6 +455,29 @@ static std::unique_ptr<DepthFused> build_depth_fused(BreezeModel & m, DepthRunne
+     return f;
+ }
+ 
++std::vector<float> DepthRunner::forced_logits(BreezeModel & m, const DepthFrame & fr) {
++    const int nc = m.cfg.num_codebooks;
++    const int hs = m.cfg.hidden_size;
++    const int streams = fr.n_plain + fr.n_cfg;
++    const int rows = fr.n_plain + 2 * fr.n_cfg;
++    const size_t n_codes = (size_t) (nc - 1) * streams;
++    if (streams < 1 || fr.top_k < 1 || fr.cb0.size() != (size_t) rows || fr.hidden.size() != (size_t) rows * hs ||
++        fr.noise.size() != (size_t) fr.top_k * n_codes || fr.cfg.size() != (size_t) streams ||
++        fr.inv_temp.size() != (size_t) streams || fr.codes.size() != n_codes)
++        throw std::runtime_error("depth frame does not fit this model");
++    auto & slot = teacher[std::make_tuple(fr.n_plain, fr.n_cfg, fr.top_k)];
++    if (!slot) slot = build_depth_fused(m, *this, fr.n_plain, fr.n_cfg, fr.top_k, true);
++    DepthFused & f = *slot;
++    ggml_backend_tensor_set(f.cb0, fr.cb0.data(), 0, fr.cb0.size() * sizeof(int32_t));
++    ggml_backend_tensor_set(f.hidden, fr.hidden.data(), 0, fr.hidden.size() * sizeof(float));
++    ggml_backend_tensor_set(f.noise, fr.noise.data(), 0, fr.noise.size() * sizeof(float));
++    if (fr.n_cfg > 0) ggml_backend_tensor_set(f.cfg, fr.cfg.data(), 0, fr.cfg.size() * sizeof(float));
++    ggml_backend_tensor_set(f.inv_temp, fr.inv_temp.data(), 0, fr.inv_temp.size() * sizeof(float));
++    ggml_backend_tensor_set(f.forced, fr.codes.data(), 0, fr.codes.size() * sizeof(int32_t));
++    f.graph.replay(m.backend);
++    return tensor_to_f32(f.logits);
++}
++
+ SampleParams DepthRunner::default_params(const BreezeModel & m) {
+     SampleParams sp;
+     sp.temperature = m.cfg.depth_temperature;
+@@ -491,6 +589,19 @@ std::vector<std::vector<int>> DepthRunner::run_batch(BreezeModel & m, const std:
+     f.graph.replay(m.backend);
+     std::vector<int32_t> out((size_t) (nc - 1) * streams);
+     ggml_backend_tensor_get(f.codes, out.data(), 0, out.size() * sizeof(int32_t));
++    if (dump) {
++        DepthFrame frame;
++        frame.n_plain = n_plain;
++        frame.n_cfg = n_cfg;
++        frame.top_k = top_k;
++        frame.cb0 = idx;
++        frame.hidden = hidden;
++        frame.noise = noise;
++        frame.cfg = cfg;
++        frame.inv_temp = inv;
++        frame.codes = out;
++        frame.write(dump);
++    }
+     std::vector<std::vector<int>> codes(streams, std::vector<int>(nc - 1));
+     for (int h = 0; h < nc - 1; h++)
+         for (int s = 0; s < streams; s++) codes[order[s]][h] = out[(size_t) h * streams + s];
+diff --git a/tests/depth_replay.cpp b/tests/depth_replay.cpp
+index bb20f39..4e173ac 100644
+--- a/tests/depth_replay.cpp
++++ b/tests/depth_replay.cpp
+@@ -289,6 +289,70 @@ static void test_fused(BreezeModel & m, const DepthOptions & opt) {
+     }
+ }
+ 
++// a frame run_batch dumps reads back as the frame that ran, and the teacher forced graph is that frame's sampling
++// graph: fed the codes it drew, its logits pick them again; without options they are the stepped plain ops' logits
++static void test_forced_logits(BreezeModel & m, const DepthOptions & opt) {
++    const int nc = m.cfg.num_codebooks;
++    const int vs = m.cfg.audio_vocab_size;
++    std::mt19937 inputs(5);
++    for (int nb : {1, 2}) {
++        DepthRunner fused, stepped;
++        fused.init(m, nb, opt);
++        stepped.init(m, nb, DepthOptions());
++        std::vector<std::vector<float>> hidden(nb, std::vector<float>(m.cfg.hidden_size));
++        for (auto & branch : hidden)
++            for (auto & x : branch) x = (static_cast<int>(inputs() % 201) - 100) * 0.01f;
++        const int cb0 = inputs() % vs;
++        std::mt19937 rng(3);
++        DepthItem item;
++        for (int b = 0; b < nb; b++) item.hidden[b] = &hidden[b];
++        item.cb0 = cb0;
++        item.cfg_scale = 3.0f;
++        item.rng = &rng;
++        FILE * tmp = std::tmpfile();
++        require(tmp != nullptr, "no temporary file");
++        fused.dump = tmp;
++        // top 1: the drawn code is the step's best logit, whatever the noise
++        const std::vector<int> codes = fused.run_batch(m, { item }, 1)[0];
++        fused.dump = nullptr;
++        std::rewind(tmp);
++        DepthFrame frame, after;
++        const bool read = frame.read(tmp);
++        const bool more = after.read(tmp);
++        std::fclose(tmp);
++        require(read && !more, "the dump does not hold exactly one frame");
++        std::vector<float> rows_in;
++        for (const auto & branch : hidden) rows_in.insert(rows_in.end(), branch.begin(), branch.end());
++        require(frame.codes == std::vector<int32_t>(codes.begin(), codes.end()) && frame.cb0 == std::vector<int32_t>(nb, cb0) &&
++                frame.hidden == rows_in && frame.noise.size() == (size_t) (nc - 1) && frame.cfg == std::vector<float>{3.0f} &&
++                frame.top_k == 1 && frame.n_plain + frame.n_cfg == 1 && frame.n_cfg == (nb == 2 ? 1 : 0),
++                "the dumped frame is not the frame that ran");
++        const std::vector<float> logits = fused.forced_logits(m, frame);
++        require(logits.size() == (size_t) (nc - 1) * vs, "forced logits have the wrong size");
++        for (int j = 0; j < nc - 1; j++) {
++            const auto best = std::max_element(logits.begin() + (size_t) j * vs, logits.begin() + (size_t) (j + 1) * vs);
++            require(best - (logits.begin() + (size_t) j * vs) == codes[j], "forced step " + std::to_string(j) + " does not pick its own code");
++        }
++        if (opt.merged_qkv || opt.one_attn) continue;
++        // forced to codes it would not draw, every step follows the given codes, as the stepped run with force does
++        DepthFrame other = frame;
++        for (int j = 0; j < nc - 1; j++) other.codes[j] = (codes[j] + 1 + j) % vs;
++        const std::vector<float> forced = fused.forced_logits(m, other);
++        SampleParams sp;
++        sp.top_k = 1;
++        stepped.run(m, hidden, cb0, 3.0f, rng, &sp, other.codes.data(), nc - 1);
++        for (int j = 0; j < nc - 1; j++) {
++            const auto out = tensor_to_f32(stepped.steps[j]->logits);
++            for (int i = 0; i < vs; i++) {
++                const float e = nb > 1 ? out[vs + i] + 3.0f * (out[i] - out[vs + i]) : out[i];
++                const float a = forced[(size_t) j * vs + i];
++                require(std::isfinite(a) && std::abs(a - e) <= 1e-3f * (1.0f + std::abs(e)),
++                        "forced logit " + std::to_string(i) + " of step " + std::to_string(j) + " is not the plain ops' logit");
++            }
++        }
++    }
++}
++
+ // a stream has to come out the same whoever else shares its batch
+ static void test_batched_depth(BreezeModel & m) {
+     const int vs = m.cfg.audio_vocab_size;
+@@ -479,6 +543,8 @@ int main(int argc, char ** argv) {
+             Fixture real;
+             real.init(gpu, quantized, true);
+             for (const DepthOptions & opt : {DepthOptions(), qkv, one}) test_fused(real.model, opt);
++            for (const DepthOptions & opt : {DepthOptions(), qkv, one}) test_forced_logits(fixture.model, opt);
++            for (const DepthOptions & opt : {DepthOptions(), qkv, one}) test_forced_logits(real.model, opt);
+             test_depth_attn_op(fixture.model);
+             test_depth_attn_op(real.model);
+             test_batched_depth(fixture.model);
+-- 
+2.53.0
+
+
+From d924fbddd37958b874977796d25712345c5ac4da Mon Sep 17 00:00:00 2001
+From: WilliamXP <238735355+williamxptang@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 01:23:43 +0800
+Subject: [PATCH 2/2] depth: the forced-logits check covers every option and a
+ temperature; breeze-depth-logits refuses extra arguments
+
+---
+ apps/depth_logits/main.cpp |  2 +-
+ tests/depth_replay.cpp     | 16 ++++++++++++----
+ 2 files changed, 13 insertions(+), 5 deletions(-)
+
+diff --git a/apps/depth_logits/main.cpp b/apps/depth_logits/main.cpp
+index dae5521..d54753d 100644
+--- a/apps/depth_logits/main.cpp
++++ b/apps/depth_logits/main.cpp
+@@ -12,7 +12,7 @@
+ using namespace breeze;
+ 
+ int main(int argc, char ** argv) {
+-    if (argc < 4 || (argc > 4 && std::string(argv[4]) != "--cpu")) {
++    if (argc < 4 || argc > 5 || (argc == 5 && std::string(argv[4]) != "--cpu")) {
+         std::fprintf(stderr, "usage: %s <model.gguf> <frames.bin> <logits.bin> [--cpu]\n"
+                              "writes per frame: int32 n_dist, int32 vocab, then n_dist x vocab float32 logits\n", argv[0]);
+         return 2;
+diff --git a/tests/depth_replay.cpp b/tests/depth_replay.cpp
+index 4e173ac..28f7db1 100644
+--- a/tests/depth_replay.cpp
++++ b/tests/depth_replay.cpp
+@@ -308,6 +308,7 @@ static void test_forced_logits(BreezeModel & m, const DepthOptions & opt) {
+         for (int b = 0; b < nb; b++) item.hidden[b] = &hidden[b];
+         item.cb0 = cb0;
+         item.cfg_scale = 3.0f;
++        item.temperature = 0.5f; // the logits are taken after the temperature: x 2
+         item.rng = &rng;
+         FILE * tmp = std::tmpfile();
+         require(tmp != nullptr, "no temporary file");
+@@ -325,6 +326,7 @@ static void test_forced_logits(BreezeModel & m, const DepthOptions & opt) {
+         for (const auto & branch : hidden) rows_in.insert(rows_in.end(), branch.begin(), branch.end());
+         require(frame.codes == std::vector<int32_t>(codes.begin(), codes.end()) && frame.cb0 == std::vector<int32_t>(nb, cb0) &&
+                 frame.hidden == rows_in && frame.noise.size() == (size_t) (nc - 1) && frame.cfg == std::vector<float>{3.0f} &&
++                frame.inv_temp == std::vector<float>{2.0f} &&
+                 frame.top_k == 1 && frame.n_plain + frame.n_cfg == 1 && frame.n_cfg == (nb == 2 ? 1 : 0),
+                 "the dumped frame is not the frame that ran");
+         const std::vector<float> logits = fused.forced_logits(m, frame);
+@@ -333,8 +335,9 @@ static void test_forced_logits(BreezeModel & m, const DepthOptions & opt) {
+             const auto best = std::max_element(logits.begin() + (size_t) j * vs, logits.begin() + (size_t) (j + 1) * vs);
+             require(best - (logits.begin() + (size_t) j * vs) == codes[j], "forced step " + std::to_string(j) + " does not pick its own code");
+         }
+-        if (opt.merged_qkv || opt.one_attn) continue;
+-        // forced to codes it would not draw, every step follows the given codes, as the stepped run with force does
++        // forced to codes it would not draw, every step follows the given codes, as the stepped run with force does,
++        // under every option; the one-kernel attention rounds differently, so there within 1 % of each step's logit
++        // spread (a code from the wrong step moves the logits by about the whole spread)
+         DepthFrame other = frame;
+         for (int j = 0; j < nc - 1; j++) other.codes[j] = (codes[j] + 1 + j) % vs;
+         const std::vector<float> forced = fused.forced_logits(m, other);
+@@ -343,10 +346,15 @@ static void test_forced_logits(BreezeModel & m, const DepthOptions & opt) {
+         stepped.run(m, hidden, cb0, 3.0f, rng, &sp, other.codes.data(), nc - 1);
+         for (int j = 0; j < nc - 1; j++) {
+             const auto out = tensor_to_f32(stepped.steps[j]->logits);
++            std::vector<float> expect(vs);
++            for (int i = 0; i < vs; i++) expect[i] = 2.0f * (nb > 1 ? out[vs + i] + 3.0f * (out[i] - out[vs + i]) : out[i]);
++            const auto lim = std::minmax_element(expect.begin(), expect.end());
++            const float spread = *lim.second - *lim.first;
+             for (int i = 0; i < vs; i++) {
+-                const float e = nb > 1 ? out[vs + i] + 3.0f * (out[i] - out[vs + i]) : out[i];
++                const float e = expect[i];
+                 const float a = forced[(size_t) j * vs + i];
+-                require(std::isfinite(a) && std::abs(a - e) <= 1e-3f * (1.0f + std::abs(e)),
++                const float tol = fused.opt.one_attn ? 0.01f * spread : 1e-3f * (1.0f + std::abs(e));
++                require(std::isfinite(a) && std::abs(a - e) <= tol,
+                         "forced logit " + std::to_string(i) + " of step " + std::to_string(j) + " is not the plain ops' logit");
+             }
+         }
+-- 
+2.53.0
+

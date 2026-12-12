@@ -1,0 +1,172 @@
+ab3-r2-q4.jsonl 3674 functional test 0/42 got '0' want '17'
+ab3-r2-q4.jsonl 3692 functional test 3/44 got '-1' want '6'
+ab3-r2-q4.jsonl 3697 functional test 1/43 got '3' want '2'
+ab3-r2-q4.jsonl 3717 functional test 0/42 IndexError: list index out of range
+ab3-r2-q4.jsonl 3733 functional test 0/44 got '4' want '5'
+ab3-r2-q4.jsonl 3765 functional test 0/42 got '76' want '110'
+ab3-r2-q4.jsonl 3777 functional test 1/43 got '6' want '-1'
+ab3-r2-q4.jsonl 3783 functional test 0/43 got '[]' want '[3, 4, 1, 2]'
+ab3-r2-q4.jsonl 3789 functional test 0/42 got '5' want '9'
+ab3-r2-q4.jsonl abc387_f stdin test 0/43 UnboundLocalError: cannot access local variable 'v' where it is not associated with a value
+ab3-r2-q4.jsonl abc388_f stdin test 0/43 got 'No' want 'Yes'
+ab3-r2-q4.jsonl abc389_g stdin test 0/43 TypeError: pow expected 2 arguments, got 3
+ab3-r2-q4.jsonl abc390_f stdin test 0/43 got '13' want '16'
+ab3-r2-q4.jsonl abc391_e stdin test 0/42 IndexError: list assignment index out of range
+ab3-r2-q4.jsonl abc391_g stdin test 0/43 got '650 26 0' want '576 99 1'
+ab3-r2-q4.jsonl abc393_e stdin test 0/43 got '19\n19\n19\n19\n19' want '3\n4\n6\n1\n6'
+ab3-r2-q4.jsonl abc394_e stdin test 0/42 got '1 -1 -1 -1\n-1 0 -1 -1\n-1 -1 0 -1\n-1 -1 -1 0' want '0 1 2 4\n-1 0 1 -1\n3 -1 0 1\n1 -1 -1 0'
+ab3-r2-q4.jsonl abc394_g stdin test 0/41 got '13\n0' want '10\n2'
+ab3-r2-q4.jsonl abc395_f stdin test 0/44 got '20' want '15'
+ab3-r2-q4.jsonl abc396_f stdin test 0/43 IndexError: list index out of range
+ab3-r2-q4.jsonl abc397_f stdin test 9/42 got '1232' want '1233'
+ab3-r2-q4.jsonl abc398_g stdin test 2/43 got 'Takahashi' want 'Aoki'
+ab3-r2-q4.jsonl abc399_f stdin test 0/43 got '33' want '75'
+ab3-r2-q4.jsonl abc400_g stdin test 1/6 got '209\n302' want '209\n333'
+ab3-r2-q4.jsonl arc190_c stdin test 0/42 got '46176\n28127736\n38585579' want '456\n666\n822'
+ab3-r2-q4.jsonl arc191_c stdin test 0/2 got '4 13\n17 273\n2 3\n56 3081' want '2 7\n11 68\n20250126 1\n33 662'
+ab3-r2-q4.jsonl arc192_b stdin test 3/43 got 'Snuke' want 'Fennec'
+ab3-r2-q4.jsonl arc192_e stdin test 0/43 SyntaxError: invalid character '×' (U+00D7)
+ab3-r2-q4.jsonl arc193_b stdin test 0/42 TypeError: pow expected 2 arguments, got 3
+ab3-r2-q4.jsonl arc194_b stdin test 0/43 got '5' want '4'
+ab3-r2-q4.jsonl arc194_d stdin test 0/42 TypeError: pow expected 2 arguments, got 3
+ab3-r2-q4.jsonl arc195_b stdin test 3/43 got 'Yes' want 'No'
+ab3-r2-q4.jsonl arc195_d stdin test 0/2 got '5\n4\n11' want '3\n4\n8'
+ab3-r2-q4.jsonl arc196_a stdin test 1/43 got '-19' want '14'
+ab3-r2-q4.jsonl arc196_c stdin test 0/43 got '0' want '1'
+ab3-r2-q4.jsonl 3677 functional test 0/42 got '4' want '8'
+ab3-r2-q4.jsonl 3720 functional test 0/44 got '-1' want '1'
+ab3-r2-q4.jsonl 3722 functional test 0/42 got '-Infinity' want '13'
+ab3-r2-q4.jsonl 3743 functional test 3/43 got '0' want '2652251'
+ab3-r2-q4.jsonl 3776 functional test 0/42 IndexError: list index out of range
+ab3-r2-q3.jsonl 3674 functional test 0/42 got '21' want '17'
+ab3-r2-q3.jsonl 3692 functional test 0/44 got '5' want '8'
+ab3-r2-q3.jsonl 3697 functional test 0/43 ZeroDivisionError: division by zero
+ab3-r2-q3.jsonl 3717 functional test 0/42 IndexError: list index out of range
+ab3-r2-q3.jsonl 3733 functional test 0/44 got '0' want '5'
+ab3-r2-q3.jsonl 3744 functional test 0/42 got '4' want '3'
+ab3-r2-q3.jsonl 3765 functional test 1/42 got '997' want '985'
+ab3-r2-q3.jsonl 3777 functional test 0/43 TypeError: 'set' object is not subscriptable
+ab3-r2-q3.jsonl 3783 functional test 0/43 got '[]' want '[3, 4, 1, 2]'
+ab3-r2-q3.jsonl 3789 functional test 2/42 got '203' want '147'
+ab3-r2-q3.jsonl abc387_f stdin test 0/43 KeyError: 1
+ab3-r2-q3.jsonl abc388_f stdin test 0/43 got 'No' want 'Yes'
+ab3-r2-q3.jsonl abc389_e stdin test 1/42 got '40' want '53'
+ab3-r2-q3.jsonl abc389_g stdin test 0/43 TypeError: pow expected 2 arguments, got 3
+ab3-r2-q3.jsonl abc390_f stdin test 0/43 got '24' want '16'
+ab3-r2-q3.jsonl abc391_e stdin test 1/42 got '1' want '2'
+ab3-r2-q3.jsonl abc391_g stdin test 0/43 got '676 0 0' want '576 99 1'
+ab3-r2-q3.jsonl abc394_e stdin test 0/42 got '0 -1 -1 -1\n-1 0 -1 -1\n-1 -1 0 -1\n-1 -1 -1 0' want '0 1 2 4\n-1 0 1 -1\n3 -1 0 1\n1 -1 -1 0'
+ab3-r2-q3.jsonl abc394_g stdin test 0/41 got '0\n0' want '10\n2'
+ab3-r2-q3.jsonl abc395_f stdin test 0/44 got '10' want '15'
+ab3-r2-q3.jsonl abc396_f stdin test 0/43 got '0\n-2\n0' want '3\n1\n1'
+ab3-r2-q3.jsonl abc397_f stdin test 0/42 TypeError: 'int' object does not support item assignment
+ab3-r2-q3.jsonl abc398_d stdin test 0/43 got '000000' want '001010'
+ab3-r2-q3.jsonl abc398_g stdin test 0/43 SyntaxError: unterminated string literal (detected at line 12)
+ab3-r2-q3.jsonl abc399_f stdin test 0/43 SyntaxError: invalid syntax
+ab3-r2-q3.jsonl abc400_g stdin test 1/6 got '12\n283' want '209\n333'
+ab3-r2-q3.jsonl arc190_c stdin test 0/42 got '312\n366\n426' want '456\n666\n822'
+ab3-r2-q3.jsonl arc191_c stdin test 0/2 TypeError: pow expected 2 arguments, got 3
+ab3-r2-q3.jsonl arc192_b stdin test 1/43 got 'Fennec' want 'Snuke'
+ab3-r2-q3.jsonl arc192_e stdin test 0/43 TypeError: pow expected 2 arguments, got 3
+ab3-r2-q3.jsonl arc193_b stdin test 0/42 got '2' want '14'
+ab3-r2-q3.jsonl arc194_b stdin test 3/43 got '50' want '165'
+ab3-r2-q3.jsonl arc194_d stdin test 0/42 got '1' want '2'
+ab3-r2-q3.jsonl arc195_b stdin test 0/43 got 'No' want 'Yes'
+ab3-r2-q3.jsonl arc195_d stdin test 0/2 got '2\n-2\n-4\n-8\n-6\n4\n1\n0\n-1\n5\n-1\n-8\n-14\n-21\n-27\n-34\n-40\n-47\n-49\n-' want '3\n4\n8'
+ab3-r2-q3.jsonl arc196_a stdin test 0/43 got '3' want '5'
+ab3-r2-q3.jsonl arc196_c stdin test 0/43 TypeError: pow expected 2 arguments, got 3
+ab3-r2-q3.jsonl 3677 functional test 2/42 got '-18583' want '-7652'
+ab3-r2-q3.jsonl 3720 functional test 0/44 got '-1' want '1'
+ab3-r2-q3.jsonl 3722 functional test 0/42 got '-Infinity' want '13'
+ab3-r2-q3.jsonl 3750 functional test 2/42 got '[1, 1, 6, 1, -1, 3, 1, 6, 1, 1, 2]' want '[1,2,6,1,-1,3,1,6,3,2,7]'
+ab3-r2-q3.jsonl 3754 functional test 0/42 got '2' want '3'
+ab3-r2-q3.jsonl 3776 functional test 0/42 got '14' want '12'
+ab3-r3-q4.jsonl 3687 functional test 0/42 got '[4, 3]' want '[6, 2]'
+ab3-r3-q4.jsonl 3696 functional test 0/43 got '9' want '11'
+ab3-r3-q4.jsonl 3701 functional test 0/43 got '"aaaa"' want '"cccc"'
+ab3-r3-q4.jsonl 3725 functional test 0/42 SyntaxError: invalid character '≤' (U+2264)
+ab3-r3-q4.jsonl 3739 functional test 0/42 TypeError: pow expected 2 arguments, got 3
+ab3-r3-q4.jsonl 3762 functional test 0/42 got '8' want '4'
+ab3-r3-q4.jsonl 3770 functional test 4/43 got '""' want '"babbbabbbabbbabbbabbbabbbabbbabbbabbbabbbabbbabbbabbbabbbab'
+ab3-r3-q4.jsonl 3781 functional test 1/43 got '2' want '1'
+ab3-r3-q4.jsonl 3784 functional test 0/42 got '[4, 3, 3, 4, 3]' want '[3, 4, 4, 3, 4]'
+ab3-r3-q4.jsonl 3801 functional test 2/42 got '411622091' want '374578664'
+ab3-r3-q4.jsonl abc388_e stdin test 0/43 got '2' want '3'
+ab3-r3-q4.jsonl abc388_g stdin test 0/42 got '2\n2\n2\n1\n5' want '2\n3\n1\n0\n5'
+ab3-r3-q4.jsonl abc389_f stdin test 0/43 got '3\n2\n5' want '6\n6\n8'
+ab3-r3-q4.jsonl abc390_e stdin test 0/42 got '0' want '3'
+ab3-r3-q4.jsonl abc390_g stdin test 0/43 TypeError: pow expected 2 arguments, got 3
+ab3-r3-q4.jsonl abc391_f stdin test 0/43 IndexError: list index out of range
+ab3-r3-q4.jsonl abc392_f stdin test 16/42 IndexError: list assignment index out of range
+ab3-r3-q4.jsonl abc393_d stdin test 0/43 SyntaxError: invalid decimal literal
+ab3-r3-q4.jsonl abc393_f stdin test 0/42 got '1\n1\n1' want '2\n1\n2'
+ab3-r3-q4.jsonl abc394_f stdin test 0/43 got '1' want '8'
+ab3-r3-q4.jsonl abc396_e stdin test 0/43 got '4 7 0' want '0 3 4'
+ab3-r3-q4.jsonl abc397_e stdin test 0/42 got 'No' want 'Yes'
+ab3-r3-q4.jsonl abc397_g stdin test 1/43 got '1' want '2'
+ab3-r3-q4.jsonl abc399_e stdin test 0/44 got '-1' want '4'
+ab3-r3-q4.jsonl arc190_a stdin test 0/44 got '1\n0200' want '2\n2 0 1 0'
+ab3-r3-q4.jsonl arc190_d stdin test 0/43 got '0 0\n0 0' want '0 2\n1 2'
+ab3-r3-q4.jsonl arc191_d stdin test 0/43 got '-1' want '3'
+ab3-r3-q4.jsonl arc192_d stdin test 0/43 IndexError: list index out of range
+ab3-r3-q4.jsonl arc193_a stdin test 0/42 got '19\n12\n12' want '11\n6\n-1'
+ab3-r3-q4.jsonl arc193_d stdin test 0/2 got '-1\n-1\n-1' want '3\n-1\n5'
+ab3-r3-q4.jsonl arc194_c stdin test 2/43 got '3300' want '2867'
+ab3-r3-q4.jsonl arc194_e stdin test 4/42 got 'Yes' want 'No'
+ab3-r3-q4.jsonl arc195_c stdin test 0/5 got 'No\nYes\nR 1 1\nYes\nR 1 1\nB 1 2\nR 2 2\nB 2 1' want 'Yes\nB 2 3\nR 3 2 \nB 2 2\nB 3 3\nR 2 4\nNo\nYes\nR 1 1\nR 1 2\nR 2 2\n'
+ab3-r3-q4.jsonl arc195_e stdin test 0/43 TypeError: pow expected 2 arguments, got 3
+ab3-r3-q4.jsonl arc196_b stdin test 0/2 TypeError: pow expected 2 arguments, got 3
+ab3-r3-q4.jsonl arc196_d stdin test 0/42 IndexError: list index out of range
+ab3-r3-q4.jsonl 3714 functional test 0/43 got '6' want '24'
+ab3-r3-q4.jsonl 3751 functional test 3/42 got '2076' want '2114'
+ab3-r3-q4.jsonl 3759 functional test 0/42 got '[70, 30, 0, 70, 50]' want '[80, 30, 0, 80, 50]'
+ab3-r3-q4.jsonl 3763 functional test 0/42 got '0.9999999999999999' want '1.0'
+ab3-r3-q4.jsonl 3771 functional test 37/43 got 'false' want 'true'
+ab3-r3-q4.jsonl 3779 functional test 2/42 got '2028030578' want '2105679716'
+ab3-r3-q4.jsonl 3786 functional test 0/42 got '4' want '3'
+ab3-r3-q3.jsonl 3687 functional test 0/42 KeyError: 1
+ab3-r3-q3.jsonl 3701 functional test 0/43 got '"c"' want '"cccc"'
+ab3-r3-q3.jsonl 3725 functional test 0/42 got '24' want '20'
+ab3-r3-q3.jsonl 3739 functional test 0/42 TypeError: pow expected 2 arguments, got 3
+ab3-r3-q3.jsonl 3762 functional test 1/42 got '4' want '2'
+ab3-r3-q3.jsonl 3770 functional test 4/43 got '""' want '"babbbabbbabbbabbbabbbabbbabbbabbbabbbabbbabbbabbbabbbabbbab'
+ab3-r3-q3.jsonl 3781 functional test 0/43 got '3' want '2'
+ab3-r3-q3.jsonl 3784 functional test 0/42 got '[0, 3, 3, 3, 0]' want '[3, 4, 4, 3, 4]'
+ab3-r3-q3.jsonl 3801 functional test 0/42 got '11' want '2'
+ab3-r3-q3.jsonl abc388_e stdin test 0/43 got '2' want '3'
+ab3-r3-q3.jsonl abc388_g stdin test 0/42 got '1\n2\n1\n0\n4' want '2\n3\n1\n0\n5'
+ab3-r3-q3.jsonl abc389_f stdin test 0/43 got '8\n7\n8' want '6\n6\n8'
+ab3-r3-q3.jsonl abc390_e stdin test 4/42 got '1728' want '2054'
+ab3-r3-q3.jsonl abc390_g stdin test 0/43 TypeError: pow expected 2 arguments, got 3
+ab3-r3-q3.jsonl abc391_f stdin test 0/43 IndexError: index out of range
+ab3-r3-q3.jsonl abc392_f stdin test 0/42 IndexError: list index out of range
+ab3-r3-q3.jsonl abc393_d stdin test 0/43 got '4' want '3'
+ab3-r3-q3.jsonl abc393_f stdin test 0/42 got '1\n1\n1' want '2\n1\n2'
+ab3-r3-q3.jsonl abc394_f stdin test 0/43 got '16' want '8'
+ab3-r3-q3.jsonl abc395_e stdin test 2/44 got '' want '4294967299'
+ab3-r3-q3.jsonl abc396_e stdin test 0/43 got '3 0 7' want '0 3 4'
+ab3-r3-q3.jsonl abc396_g stdin test 0/36 got '3' want '2'
+ab3-r3-q3.jsonl abc397_e stdin test 3/42 got 'Yes' want 'No'
+ab3-r3-q3.jsonl abc397_g stdin test 0/43 got '0' want '1'
+ab3-r3-q3.jsonl abc398_f stdin test 2/43 got 'TREEERT' want 'TREERT'
+ab3-r3-q3.jsonl abc399_e stdin test 0/44 got '-1' want '4'
+ab3-r3-q3.jsonl abc400_e stdin test 0/5 got '400\n999962000361\n999962000361\n999962000361\n123387664' want '400\n36\n36\n1000000000000\n123454321'
+ab3-r3-q3.jsonl arc190_a stdin test 0/44 got '6\n\x02\x01\x02\x01' want '2\n2 0 1 0'
+ab3-r3-q3.jsonl arc190_d stdin test 0/43 ModuleNotFoundError: No module named 'numpy'
+ab3-r3-q3.jsonl arc191_d stdin test 0/43 got '2' want '3'
+ab3-r3-q3.jsonl arc192_d stdin test 0/43 TypeError: pow expected 2 arguments, got 3
+ab3-r3-q3.jsonl arc193_a stdin test 0/42 SyntaxError: invalid syntax
+ab3-r3-q3.jsonl arc193_d stdin test 0/2 SyntaxError: invalid decimal literal
+ab3-r3-q3.jsonl arc194_c stdin test 0/43 got '15' want '16'
+ab3-r3-q3.jsonl arc194_e stdin test 2/42 got 'Yes' want 'No'
+ab3-r3-q3.jsonl arc195_c stdin test 0/5 got 'Yes\nB 2 1\nB 2 3\nB 2 5\nR 1 1\nR 1 3\nNo\nYes\nR 1 1\nR 2 1\nR 3 1\nR' want 'Yes\nB 2 3\nR 3 2 \nB 2 2\nB 3 3\nR 2 4\nNo\nYes\nR 1 1\nR 1 2\nR 2 2\n'
+ab3-r3-q3.jsonl arc195_e stdin test 0/43 got '1\n1' want '2\n3'
+ab3-r3-q3.jsonl arc196_b stdin test 0/2 ModuleNotFoundError: No module named 'numpy'
+ab3-r3-q3.jsonl arc196_d stdin test 0/42 got 'Yes\nYes' want 'Yes\nNo'
+ab3-r3-q3.jsonl 3714 functional test 0/43 TypeError: pow expected 2 arguments, got 3
+ab3-r3-q3.jsonl 3737 functional test 0/42 got '6' want '9'
+ab3-r3-q3.jsonl 3751 functional test 1/42 got '3' want '4'
+ab3-r3-q3.jsonl 3759 functional test 0/42 got '[0, 30, 50, 70, 70]' want '[80, 30, 0, 80, 50]'
+ab3-r3-q3.jsonl 3763 functional test 0/42 got '0.9999999999999999' want '1.0'
+ab3-r3-q3.jsonl 3771 functional test 37/43 got 'false' want 'true'
+ab3-r3-q3.jsonl 3779 functional test 0/42 got '11' want '14'

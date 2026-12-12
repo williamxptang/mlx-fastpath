@@ -1,0 +1,1 @@
+{"tag": "probe-2300", "scen": "doc16k", "round": 0, "prompt_tokens": 15836, "cache_n": 0, "prompt_n": 15836, "reuse": 0.0, "prompt_ms": 298882.102, "ttft_s": 299.096, "seconds": 299.812, "predicted_n": 16, "rss_mb": null, "io": null, "checkpoints": null, "text": ""}

@@ -1,0 +1,32 @@
+start 2026-12-08 18:56:03, swap used 1104 MiB, RAM available 5681 MiB
+lock11in: up in 70 s, read 23574 MiB, expert lock: {"locked_bytes": 11841622016, "pairs": 5658, "seconds": 33.8}, mlocked 10992 MiB, vram 7597 MiB, RAM available 15999 MiB, swap 1104 MiB
+lock11in k=1 rep=0: agg 46.1 tok/s, per request median 54.3 min 54.3, wall 11.12 s, errors 0
+lock11in k=1 rep=1: agg 58.0 tok/s, per request median 58.9 min 58.9, wall 8.83 s, errors 0
+lock11in k=2 rep=0: agg 45.3 tok/s, per request median 45.2 min 22.9, wall 22.6 s, errors 0
+lock11in k=2 rep=1: agg 66.3 tok/s, per request median 51.1 min 33.7, wall 15.45 s, errors 0
+lock11in k=4 rep=0: agg 65.1 tok/s, per request median 17.8 min 17.5, wall 31.45 s, errors 0
+lock11in k=4 rep=1: agg 58.0 tok/s, per request median 16.3 min 15.9, wall 35.31 s, errors 0
+lock11in: busy doc60k took 142 s, read 2052 MiB from the SSD
+lock11in: edit + code after it took 18 s, read 42 MiB from the SSD
+lock11in: server unit memory 26165 MiB; before pressure lowest RAM available 13291 MiB, highest VRAM 7809 MiB
+lock11in: pressure: hog holds 9873 MiB, RAM available 4181 MiB, mlocked 10960 MiB, swap 1107 MiB
+lock11in: pressure code + edit took 61 s, read 16614 MiB from the SSD
+lock11in: pressure new4k took 101 s, read 32959 MiB from the SSD
+lock11in: swap 1109 MiB at the end
+lock11own: own-unit lock {"locked_bytes": 11841622016, "pairs": 5658, "seconds": 33.9}, fp-lock memory 12287 MiB
+lock11own: up in 73 s, read 24787 MiB, , mlocked 10993 MiB, vram 7597 MiB, RAM available 15974 MiB, swap 1108 MiB
+lock11own k=1 rep=0: agg 46.1 tok/s, per request median 54.3 min 54.3, wall 11.12 s, errors 0
+lock11own k=1 rep=1: agg 57.9 tok/s, per request median 58.8 min 58.8, wall 8.84 s, errors 0
+lock11own k=2 rep=0: agg 45.3 tok/s, per request median 45.2 min 22.9, wall 22.61 s, errors 0
+lock11own k=2 rep=1: agg 66.3 tok/s, per request median 51.3 min 33.8, wall 15.45 s, errors 0
+lock11own k=4 rep=0: agg 65.8 tok/s, per request median 18.0 min 17.7, wall 31.14 s, errors 0
+lock11own k=4 rep=1: agg 64.5 tok/s, per request median 18.0 min 17.4, wall 31.76 s, errors 0
+lock11own: busy doc60k took 139 s, read 2295 MiB from the SSD
+lock11own: edit + code after it took 17 s, read 39 MiB from the SSD
+lock11own: server unit memory 14728 MiB; before pressure lowest RAM available 13344 MiB, highest VRAM 7809 MiB
+lock11own: pressure: hog holds 9890 MiB, RAM available 4137 MiB, mlocked 10968 MiB, swap 1108 MiB
+lock11own: pressure code + edit took 62 s, read 16105 MiB from the SSD
+lock11own: pressure new4k took 99 s, read 31838 MiB from the SSD
+lock11own: swap 1109 MiB at the end
+restore: starting fast ... mode: fast (active), health: {"status":"ok"} RAM available 5764 MiB swap used 1113 MiB VRAM 7527 MiB 
+done 2026-12-08 19:15:32

@@ -1,0 +1,108 @@
+From 89ed2d3cf7baca2eaa61189a5f4fbbd8ca92ec4a Mon Sep 17 00:00:00 2001
+From: WilliamXP <238735355+williamxptang@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 00:34:44 +0800
+Subject: [PATCH 1/2] measurement only: count graph computes and GPU reads
+ (printed with --timings)
+
+---
+ apps/cli/main.cpp       | 2 ++
+ include/breeze/common.h | 4 ++++
+ src/common.cpp          | 7 +++++++
+ src/depth_decoder.cpp   | 1 +
+ third_party/ggml        | 2 +-
+ 5 files changed, 15 insertions(+), 1 deletion(-)
+
+diff --git a/apps/cli/main.cpp b/apps/cli/main.cpp
+index 519114d..0b2bb43 100644
+--- a/apps/cli/main.cpp
++++ b/apps/cli/main.cpp
+@@ -166,6 +166,8 @@ int main(int argc, char ** argv) {
+     printf("\n");
+ 
+     if (show_timings) {
++        printf("counts: %ld graph computes, %ld GPU reads over %d frames (%.2f / %.2f per frame)\n", breeze::counts().computes,
++               breeze::counts().reads, tm.frames, (double) breeze::counts().computes / tm.frames, (double) breeze::counts().reads / tm.frames);
+         const double secs = (double) audio.size() / model.cfg.sample_rate;
+         printf("time to first audio %.0f ms over %d flushes\n", tm.first_audio, tm.flushes);
+         printf("  reference encode  %8.1f ms\n", tm.encode_ref);
+diff --git a/include/breeze/common.h b/include/breeze/common.h
+index a68705c..405c6c5 100644
+--- a/include/breeze/common.h
++++ b/include/breeze/common.h
+@@ -80,4 +80,8 @@ std::vector<float> build_bidirectional_mask(int n_q, int n_kv, int sliding_windo
+ 
+ std::vector<float> tensor_to_f32(ggml_tensor * t);
+ 
++// measurement only (branch fp-speech-count): graph computes and GPU->CPU reads since the start
++struct Counts { long computes = 0; long reads = 0; };
++Counts & counts();
++
+ }
+diff --git a/src/common.cpp b/src/common.cpp
+index d619f3e..74b4370 100644
+--- a/src/common.cpp
++++ b/src/common.cpp
+@@ -115,6 +115,7 @@ void Graph::prepare(Backend & be, ggml_tensor * out) {
+ }
+ 
+ void Graph::replay(Backend & be) {
++    counts().computes++;
+     if (ggml_backend_graph_compute(be.backend, gf) != GGML_STATUS_SUCCESS)
+         throw std::runtime_error("inference graph execution failed");
+ }
+@@ -204,7 +205,13 @@ std::vector<float> build_bidirectional_mask(int n_q, int n_kv, int sliding_windo
+     return mask;
+ }
+ 
++Counts & counts() {
++    static Counts c;
++    return c;
++}
++
+ std::vector<float> tensor_to_f32(ggml_tensor * t) {
++    counts().reads++;
+     const int64_t n = ggml_nelements(t);
+     std::vector<float> out(n);
+     ggml_backend_tensor_get(t, out.data(), 0, n * sizeof(float));
+diff --git a/src/depth_decoder.cpp b/src/depth_decoder.cpp
+index beec720..aa55452 100644
+--- a/src/depth_decoder.cpp
++++ b/src/depth_decoder.cpp
+@@ -491,6 +491,7 @@ std::vector<std::vector<int>> DepthRunner::run_batch(BreezeModel & m, const std:
+     f.graph.replay(m.backend);
+     std::vector<int32_t> out((size_t) (nc - 1) * streams);
+     ggml_backend_tensor_get(f.codes, out.data(), 0, out.size() * sizeof(int32_t));
++    counts().reads++;
+     std::vector<std::vector<int>> codes(streams, std::vector<int>(nc - 1));
+     for (int h = 0; h < nc - 1; h++)
+         for (int s = 0; s < streams; s++) codes[order[s]][h] = out[(size_t) h * streams + s];
+diff --git a/third_party/ggml b/third_party/ggml
+index d5bf3ae..8428729 160000
+--- a/third_party/ggml
++++ b/third_party/ggml
+@@ -1 +1 @@
+-Subproject commit d5bf3aed9140913fc89da9b091eafabad07454fd
++Subproject commit 84287296612b8a81b820b8b7373278e1af67e796
+-- 
+2.53.0
+
+
+From 3e7024421bfec44d5a9c0ca2a1f523bb4a482c0f Mon Sep 17 00:00:00 2001
+From: WilliamXP <238735355+williamxptang@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 00:38:23 +0800
+Subject: [PATCH 2/2] measurement only: ggml with the CUDA graph trace
+
+---
+ third_party/ggml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/third_party/ggml b/third_party/ggml
+index 8428729..a78d947 160000
+--- a/third_party/ggml
++++ b/third_party/ggml
+@@ -1 +1 @@
+-Subproject commit 84287296612b8a81b820b8b7373278e1af67e796
++Subproject commit a78d9478243122f149595f575ecf37a78503d492
+-- 
+2.53.0
+

@@ -1,0 +1,26 @@
+{
+ "attn": {
+  "cer": 0.0105,
+  "runs": {
+   "0": 0.0103,
+   "1": 0.0136,
+   "2": 0.0076
+  },
+  "samples": 30,
+  "same_samples_as_base": true,
+  "limit": 0.0487,
+  "passes": true
+ },
+ "base": {
+  "cer": 0.0199,
+  "runs": {
+   "0": 0.0087,
+   "1": 0.0136,
+   "2": 0.0375
+  },
+  "samples": 30,
+  "same_samples_as_base": true,
+  "limit": 0.0487,
+  "passes": true
+ }
+}

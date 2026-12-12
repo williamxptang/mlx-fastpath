@@ -1,0 +1,173 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 16K of event 'cpu/cycles/P'
+# Event count (approx.): 631412698269
+#
+# Overhead  Command         Shared Object          Symbol                                                                                                                                                                                  
+# ........  ..............  .....................  ........................................................................................................................................................................................
+#
+    41.22%  llama-server    libgomp.so.1.0.0       [.] 0x0000000000026c70
+            |          
+            |--37.61%--0x786cdbdcac72
+            |          |          
+            |          |--33.02%--ggml_graph_compute_thread.isra.0
+            |          |          |          
+            |          |          |--30.01%--0x786cdbdc7b5f
+            |          |          |          0x786caa8a3dba
+            |          |          |          0x786caa93758c
+            |          |          |          
+            |          |           --3.02%--GOMP_parallel
+            |          |                     ggml_graph_compute
+            |          |          
+            |          |--2.67%--0x786cdbdc7b6c
+            |          |          0x786caa8a3dba
+            |          |          0x786caa93758c
+            |          |          
+            |           --1.58%--ggml_graph_compute._omp_fn.0
+            |                     |          
+            |                      --1.39%--0x786cdbdc7b5f
+            |                                0x786caa8a3dba
+            |                                0x786caa93758c
+            |          
+            |--1.89%--0x786cdbdcac7d
+            |          |          
+            |           --1.65%--ggml_graph_compute_thread.isra.0
+            |                     |          
+            |                      --1.39%--0x786cdbdc7b5f
+            |                                0x786caa8a3dba
+            |                                0x786caa93758c
+            |          
+             --1.39%--0x786cdbdcac79
+                       |          
+                        --1.21%--ggml_graph_compute_thread.isra.0
+                                  |          
+                                   --1.12%--0x786cdbdc7b5f
+                                             0x786caa8a3dba
+                                             0x786caa93758c
+
+    30.96%  llama-server    libgomp.so.1.0.0       [.] 0x0000000000026a80
+            |          
+            |--28.31%--0x786cdbdcaa82
+            |          |          
+            |           --28.28%--0x786caa8a3dba
+            |                     0x786caa93758c
+            |          
+            |--1.28%--0x786cdbdcaa8d
+            |          |          
+            |           --1.27%--0x786caa8a3dba
+            |                     0x786caa93758c
+            |          
+             --1.18%--0x786cdbdcaa89
+                       |          
+                        --1.18%--0x786caa8a3dba
+                                  0x786caa93758c
+
+     6.80%  llama-server    [kernel.kallsyms]      [k] native_queued_spin_lock_slowpath
+            |          
+             --5.30%--native_queued_spin_lock_slowpath
+                       |          
+                        --4.59%--_raw_spin_lock_irq
+                                  |          
+                                   --4.57%--__filemap_add_folio
+                                             filemap_add_folio
+                                             |          
+                                             |--2.80%--page_cache_ra_unbounded
+                                             |          do_page_cache_ra
+                                             |          page_cache_ra_order
+                                             |          |          
+                                             |           --2.75%--do_sync_mmap_readahead
+                                             |                     filemap_fault
+                                             |                     __do_fault
+                                             |                     do_read_fault
+                                             |                     do_fault
+                                             |                     handle_pte_fault
+                                             |                     __handle_mm_fault
+                                             |                     handle_mm_fault
+                                             |                     do_user_addr_fault
+                                             |                     exc_page_fault
+                                             |                     asm_exc_page_fault
+                                             |                     |          
+                                             |                     |--1.14%--ggml_vec_dot_q5_K_q8_K
+                                             |                     |          ggml_graph_compute_thread.isra.0
+                                             |                     |          |          
+                                             |                     |           --1.10%--0x786cdbdc7b5f
+                                             |                     |                     0x786caa8a3dba
+                                             |                     |                     0x786caa93758c
+                                             |                     |          
+                                             |                     |--0.81%--ggml_vec_dot_q4_K_q8_K
+                                             |                     |          ggml_graph_compute_thread.isra.0
+                                             |                     |          |          
+                                             |                     |           --0.74%--0x786cdbdc7b5f
+                                             |                     |                     0x786caa8a3dba
+                                             |                     |                     0x786caa93758c
+                                             |                     |          
+                                             |                      --0.79%--ggml_vec_dot_q6_K_q8_K
+                                             |                                ggml_graph_compute_thread.isra.0
+                                             |                                |          
+                                             |                                 --0.72%--0x786cdbdc7b5f
+                                             |                                           0x786caa8a3dba
+                                             |                                           0x786caa93758c
+                                             |          
+                                              --1.75%--page_cache_ra_order
+                                                        |          
+                                                         --1.74%--do_sync_mmap_readahead
+                                                                   filemap_fault
+                                                                   __do_fault
+                                                                   do_read_fault
+                                                                   do_fault
+                                                                   handle_pte_fault
+                                                                   __handle_mm_fault
+                                                                   handle_mm_fault
+                                                                   do_user_addr_fault
+                                                                   exc_page_fault
+                                                                   asm_exc_page_fault
+                                                                   |          
+                                                                   |--0.76%--ggml_vec_dot_q5_K_q8_K
+                                                                   |          ggml_graph_compute_thread.isra.0
+                                                                   |          |          
+                                                                   |           --0.69%--0x786cdbdc7b5f
+                                                                   |                     0x786caa8a3dba
+                                                                   |                     0x786caa93758c
+                                                                   |          
+                                                                    --0.53%--ggml_vec_dot_q4_K_q8_K
+                                                                              ggml_graph_compute_thread.isra.0
+
+     2.23%  llama-server    llama-server           [.] ggml_vec_dot_q5_K_q8_K
+            |          
+             --1.94%--ggml_vec_dot_q5_K_q8_K
+                       ggml_graph_compute_thread.isra.0
+                       |          
+                        --1.79%--0x786cdbdc7b5f
+                                  0x786caa8a3dba
+                                  0x786caa93758c
+
+     0.95%  llama-server    llama-server           [.] ggml_vec_dot_q4_K_q8_K
+            |          
+             --0.82%--ggml_vec_dot_q4_K_q8_K
+                       ggml_graph_compute_thread.isra.0
+                       |          
+                        --0.74%--0x786cdbdc7b5f
+                                  0x786caa8a3dba
+                                  0x786caa93758c
+
+     0.92%  llama-server    llama-server           [.] ggml_vec_dot_q6_K_q8_K
+            |          
+             --0.68%--ggml_vec_dot_q6_K_q8_K
+                       ggml_graph_compute_thread.isra.0
+                       |          
+                        --0.62%--0x786cdbdc7b5f
+                                  0x786caa8a3dba
+                                  0x786caa93758c
+
+     0.89%  llama-server    [kernel.kallsyms]      [k] kernel_init_pages
+     0.74%  llama-server    [kernel.kallsyms]      [k] xas_load
+     0.56%  llama-server    [kernel.kallsyms]      [k] __filemap_add_folio
+     0.52%  llama-server    [kernel.kallsyms]      [k] srso_return_thunk
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#

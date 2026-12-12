@@ -2,7 +2,7 @@
 import warnings
 from importlib.metadata import PackageNotFoundError, version
 
-from . import assistant, attention, draft, prefill
+from . import assistant, attention, draft, prefill, prompt_cache
 
 # Versions every speedup here was measured and audited on (M5, 2026-11-19; re-validated on Qwen3.5 0.8B/2B + Gemma 4 E2B, 2026-11-22).
 TESTED = {"mlx": "0.32.4", "mlx-lm": "0.32.2", "mlx-optiq": "0.8.5"}
@@ -67,28 +67,45 @@ def recommended(prompt_tokens):
     return {"depth": 2, "kv_bits": 4 if prompt_tokens > LONG_CONTEXT else None}
 
 
-def generate(engine, prompt_ids, max_tokens=256, temperature=0.0, **overrides):
-    """optiq engine generate (MTP) with the recommended depth / KV mode for this prompt length."""
+def generate(engine, prompt_ids, max_tokens=256, temperature=0.0, cache=None, **overrides):
+    """optiq engine generate (MTP) with the recommended depth / KV mode for this prompt length.
+    cache: a `PromptCache`; the prompt's longest saved prefix is reused and new checkpoints saved (stats.cached_tokens).
+    With kv_bits the working copy is quantised after prefill, as without the cache; stored entries stay bf16."""
     kw = recommended(len(prompt_ids)) | overrides
     draft.set_prompt(prompt_ids)                 # used only when apply(draft_prompt_ids=True)
     try:
-        return engine.generate("", prompt_ids=list(prompt_ids), max_tokens=max_tokens, temperature=temperature,
-                               depth=kw["depth"], kv_bits=kw["kv_bits"])
+        if cache is None:
+            return engine.generate("", prompt_ids=list(prompt_ids), max_tokens=max_tokens, temperature=temperature,
+                                   depth=kw["depth"], kv_bits=kw["kv_bits"])
+        if kw["depth"] > 0 and not engine.has_mtp:           # optiq raises this too, but only after the prefill
+            raise RuntimeError(f"depth={kw['depth']} but the model has no MTP head")
+        work, rest, seconds = prompt_cache.prepare(engine, prompt_ids, cache)
+        stats = engine.generate("", prompt_ids=rest, max_tokens=max_tokens, temperature=temperature,
+                                depth=kw["depth"], kv_bits=kw["kv_bits"], cache=work)
+        stats.prompt_tokens = len(prompt_ids)
+        stats.prefill_time_s += seconds
+        stats.cached_tokens = cache.last["reused"]
+        return stats
     finally:
         draft.set_prompt(None)
 
 
-def generate_ngram(engine, prompt_ids, max_tokens=256, depth=2, num_draft=8):
+def generate_ngram(engine, prompt_ids, max_tokens=256, depth=2, num_draft=8, cache=None):
     """Greedy n-gram (prompt-lookup) + MTP speculation; best when the answer copies from the prompt
     (code edits 4.1x, copying 3.5x plain decoding). Measured only on prompts up to ~1.2k tokens so far.
+    cache: a `PromptCache`, as in `generate` (drafts still look up the whole prompt).
     Returns the generated token ids."""
     from optiq.runtime import ngram_spec
     import mlx.core as mx
     drafter = ngram_spec.MtpDrafter(engine._model, depth=depth)
     eos = engine._eos_ids()
+    ids = [int(t) for t in prompt_ids]
+    work, rest = None, ids
+    if cache is not None:
+        work, rest, _ = prompt_cache.prepare(engine, ids, cache)
     out = []
-    for t, _ in ngram_spec.ngram_generate_step(mx.array(list(prompt_ids)), engine._model,
-                                               context_tokens=list(prompt_ids), max_tokens=max_tokens,
+    for t, _ in ngram_spec.ngram_generate_step(mx.array(rest), engine._model, prompt_cache=work,
+                                               context_tokens=ids, max_tokens=max_tokens,
                                                num_draft_tokens=num_draft, mtp_drafter=drafter,
                                                persist_costs=False):
         t = int(t)

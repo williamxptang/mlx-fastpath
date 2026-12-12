@@ -1,0 +1,93 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 3K of event 'cpu/cycles/P'
+# Event count (approx.): 74045887427
+#
+# Overhead  Command         Shared Object          Symbol                                                                                                                                                                                                                                     
+# ........  ..............  .....................  ...........................................................................................................................................................................................................................................
+#
+    45.82%  llama-server    libgomp.so.1.0.0       [.] 0x0000000000026a80
+            |          
+            |--40.97%--0x7cd84f4cda82
+            |          0x7cd81dea3dba
+            |          0x7cd81df3758c
+            |          
+            |--3.61%--0x7cd84f4cda8d
+            |          0x7cd81dea3dba
+            |          0x7cd81df3758c
+            |          
+             --1.07%--0x7cd84f4cda89
+                       0x7cd81dea3dba
+                       0x7cd81df3758c
+
+    11.58%  llama-server    llama-server           [.] ggml_vec_dot_q5_K_q8_K
+            |          
+            |--10.93%--ggml_vec_dot_q5_K_q8_K
+            |          |          
+            |           --10.88%--ggml_graph_compute_thread.isra.0
+            |                     |          
+            |                     |--9.81%--0x7cd84f4cab5f
+            |                     |          0x7cd81dea3dba
+            |                     |          0x7cd81df3758c
+            |                     |          
+            |                      --1.06%--GOMP_parallel
+            |                                ggml_graph_compute
+            |          
+             --0.60%--ggml_graph_compute_thread.isra.0
+
+     3.08%  llama-server    libgomp.so.1.0.0       [.] 0x0000000000026c70
+            |          
+             --2.78%--0x7cd84f4cdc72
+                       |          
+                        --2.73%--ggml_graph_compute_thread.isra.0
+                                  |          
+                                   --2.67%--0x7cd84f4cab5f
+                                             0x7cd81dea3dba
+                                             0x7cd81df3758c
+
+     1.61%  llama-server    libcuda.so.580.196.07  [.] 0x000000000021f6ed
+     1.56%  llama-server    libcuda.so.580.196.07  [.] 0x000000000022be87
+     1.39%  llama-server    [kernel.kallsyms]      [k] try_get_folio
+     1.25%  llama-server    [kernel.kallsyms]      [k] try_grab_folio_fast
+            |          
+             --0.58%--gup_fast_pte_range
+                       gup_fast_pgd_range
+                       gup_fast
+                       gup_fast_fallback
+                       pin_user_pages_fast
+                       iov_iter_extract_pages
+                       iov_iter_extract_bvecs
+                       bio_iov_iter_get_pages
+                       iomap_dio_bio_iter_one
+                       iomap_dio_bio_iter
+                       __iomap_dio_rw
+                       iomap_dio_rw
+                       ext4_file_read_iter
+                       vfs_read
+                       __x64_sys_pread64
+                       x64_sys_call
+                       do_syscall_64
+                       entry_SYSCALL_64_after_hwframe
+                       0x7cd81deac7c2
+                       __libc_pread
+                       std::thread::_State_impl<std::thread::_Invoker<std::tuple<(anonymous namespace)::moe_cache_reader::moe_cache_reader(llama_model const&, std::vector<ggml_backend*, std::allocator<ggml_backend*> > const&)::{lambda()#1}> > >::_M_run()
+
+     1.19%  llama-server    [kernel.kallsyms]      [k] gup_fast_pte_range
+     1.06%  llama-server    [kernel.kallsyms]      [k] bio_set_pages_dirty
+     0.95%  llama-server    [vdso]                 [.] 0x0000000000000a06
+     0.79%  llama-server    [kernel.kallsyms]      [k] folio_mark_dirty
+     0.69%  llama-server    [kernel.kallsyms]      [k] srso_return_thunk
+     0.55%  llama-server    [kernel.kallsyms]      [k] nvme_pci_setup_data_prp
+     0.55%  llama-server    [kernel.kallsyms]      [k] srso_safe_ret
+     0.53%  llama-server    llama-server           [.] ggml_graph_compute_thread.isra.0
+     0.53%  llama-server    [kernel.kallsyms]      [k] iov_iter_extract_bvecs
+     0.50%  llama-server    [kernel.kallsyms]      [k] __map_range_leaf
+     0.50%  llama-server    [kernel.kallsyms]      [k] bio_split_io_at
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#

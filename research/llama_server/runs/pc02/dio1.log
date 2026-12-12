@@ -1,0 +1,32 @@
+start 2026-12-09 05:04:26, swap used 206 MiB, RAM available 6147 MiB
+model <pc>/Sabrent/AI/LLM/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf on nvme0n1 (Sabrent)
+lock0dio: up in 21 s, read 24606 MiB, , env LLAMA_MOE_CACHE_DIRECT_IO=1 (unit: QWEN4_LOCK_PAIRS=none LLAMA_MOE_CACHE_DIRECT_IO=1), mlocked 8 MiB, vram 7597 MiB, RAM available 27498 MiB, swap 206 MiB
+lock0dio k=1 rep=0: agg 9.4 tok/s, per request median 10.4 min 10.4, wall 54.46 s, errors 0
+lock0dio k=1 rep=1: agg 10.4 tok/s, per request median 10.5 min 10.5, wall 49.14 s, errors 0
+lock0dio k=2 rep=0: agg 10.5 tok/s, per request median 10.3 min 5.2, wall 97.94 s, errors 0
+lock0dio k=2 rep=1: agg 13.4 tok/s, per request median 11.1 min 6.7, wall 76.57 s, errors 0
+lock0dio k=4 rep=0: agg 9.2 tok/s, per request median 2.5 min 2.4, wall 221.94 s, errors 0
+lock0dio k=4 rep=1: agg 9.1 tok/s, per request median 2.5 min 2.4, wall 224.13 s, errors 0
+lock0dio: busy doc60k took 454 s, exit 0, read 1173047 MiB from the SSD
+lock0dio: edit + code after it took 86 s, exit 0, read 203840 MiB from the SSD
+lock0dio: server unit memory 26125 MiB; before pressure lowest RAM available 24940 MiB, highest VRAM 7777 MiB
+lock0dio: pressure: hog holds 21429 MiB, RAM available 4127 MiB, mlocked 8 MiB, swap 205 MiB
+lock0dio: pressure code + edit took 77 s, exit 0, read 185854 MiB from the SSD
+lock0dio: pressure new4k took 31 s, exit 0, read 80439 MiB from the SSD
+lock0dio: swap 205 MiB at the end
+lock11dio: up in 42 s, read 24607 MiB, expert lock: {"locked_bytes": 11841622016, "pairs": 5658, "seconds": 18.1}, env LLAMA_MOE_CACHE_DIRECT_IO=1 (unit: QWEN4_LOCK_PAIRS=~/fp-bench/runs/lock-pairs-11.json LLAMA_MOE_CACHE_DIRECT_IO=1), mlocked 10993 MiB, vram 7597 MiB, RAM available 16404 MiB, swap 205 MiB
+lock11dio k=1 rep=0: agg 9.3 tok/s, per request median 10.2 min 10.2, wall 55.19 s, errors 0
+lock11dio k=1 rep=1: agg 10.4 tok/s, per request median 10.5 min 10.5, wall 49.15 s, errors 0
+lock11dio k=2 rep=0: agg 10.3 tok/s, per request median 10.3 min 5.2, wall 99.28 s, errors 0
+lock11dio k=2 rep=1: agg 13.1 tok/s, per request median 10.9 min 6.6, wall 77.96 s, errors 0
+lock11dio k=4 rep=0: agg 8.9 tok/s, per request median 2.4 min 2.3, wall 229.89 s, errors 0
+lock11dio k=4 rep=1: agg 9.5 tok/s, per request median 2.5 min 2.5, wall 215.17 s, errors 0
+lock11dio: busy doc60k took 462 s, exit 0, read 1184703 MiB from the SSD
+lock11dio: edit + code after it took 78 s, exit 0, read 196927 MiB from the SSD
+lock11dio: server unit memory 26047 MiB; before pressure lowest RAM available 13820 MiB, highest VRAM 7777 MiB
+lock11dio: pressure: hog holds 10295 MiB, RAM available 4182 MiB, mlocked 10972 MiB, swap 205 MiB
+lock11dio: pressure code + edit took 73 s, exit 0, read 183603 MiB from the SSD
+lock11dio: pressure new4k took 31 s, exit 0, read 81393 MiB from the SSD
+lock11dio: swap 205 MiB at the end
+restore: starting fast ... mode: fast (active), health: {"status":"ok"} RAM available 6170 MiB swap used 205 MiB VRAM 7527 MiB 
+done 2026-12-09 05:56:01

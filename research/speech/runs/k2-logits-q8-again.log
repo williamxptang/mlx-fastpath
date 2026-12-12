@@ -1,0 +1,5 @@
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 7839 MiB):
+  Device 0: NVIDIA GeForce RTX 3060 Ti, compute capability 8.6, VMM: yes, VRAM: 7839 MiB
+ggml_backend_cuda_graph_compute: CUDA graph warmup complete
+backend CUDA0, merged_qkv 0 (stacked weights no), one_attn 0
+2507 frames

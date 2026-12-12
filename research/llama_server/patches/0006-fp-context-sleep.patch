@@ -1,0 +1,1250 @@
+From 20a63ed968b6fa8f1c3c5c983c034026131abc8e Mon Sep 17 00:00:00 2001
+From: WilliamXP <238735355+williamxptang@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 16:29:05 +0800
+Subject: [PATCH] server: --sleep-mode context frees the contexts and keeps the
+ model (Patch E)
+
+A sleep frees the target and draft contexts (KV cache, recurrent state, MoE cache, compute buffers) and keeps the
+model loaded; each slot prompt and its state are kept in RAM and restored on wake, and so is the RAM prompt cache.
+A wake checks for the memory the contexts freed plus 256 MiB, retries for --sleep-wake-timeout seconds, then answers
+503 and stays asleep instead of aborting. POST /sleep sleeps now (409 while a request runs, 503 on a timeout).
+Default --sleep-mode full is unchanged.
+---
+ common/arg.cpp                                |  28 ++
+ common/common.cpp                             |  90 +++--
+ common/common.h                               |  12 +
+ tools/server/README.md                        |  22 ++
+ tools/server/server-common.h                  |   6 +
+ tools/server/server-context.cpp               | 200 ++++++++++-
+ tools/server/server-context.h                 |   1 +
+ tools/server/server-queue.cpp                 | 117 +++++--
+ tools/server/server-queue.h                   |  30 +-
+ tools/server/server.cpp                       |   7 +
+ tools/server/tests/unit/test_sleep_context.py | 316 ++++++++++++++++++
+ tools/server/tests/utils.py                   |   6 +
+ 12 files changed, 774 insertions(+), 61 deletions(-)
+ create mode 100644 tools/server/tests/unit/test_sleep_context.py
+
+diff --git a/common/arg.cpp b/common/arg.cpp
+index e036316..3ec3940 100644
+--- a/common/arg.cpp
++++ b/common/arg.cpp
+@@ -3923,6 +3923,34 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
+             params.sleep_idle_seconds = value;
+         }
+     ).set_examples({LLAMA_EXAMPLE_SERVER}));
++    add_opt(common_arg(
++        {"--sleep-mode"}, "{full,context}",
++        string_format("what sleeping frees (default: %s)\n"
++            "- full: the model and its contexts; waking loads the model again\n"
++            "- context: the contexts only (KV cache, MoE cache, compute buffers); the model stays loaded,\n"
++            "  the slots' prompts are kept in RAM and restored on wake",
++            params.sleep_keep_model ? "context" : "full"),
++        [](common_params & params, const std::string & value) {
++            if (value == "full") {
++                params.sleep_keep_model = false;
++            } else if (value == "context") {
++                params.sleep_keep_model = true;
++            } else {
++                throw std::invalid_argument("invalid value: must be full or context");
++            }
++        }
++    ).set_examples({LLAMA_EXAMPLE_SERVER}));
++    add_opt(common_arg(
++        {"--sleep-wake-timeout"}, "SECONDS",
++        string_format("--sleep-mode context: seconds a wake retries while the GPU lacks room, then the request gets 503 "
++            "and the server stays asleep (default: %d)", params.sleep_wake_timeout),
++        [](common_params & params, int value) {
++            if (value < 0) {
++                throw std::invalid_argument("invalid value: cannot be negative");
++            }
++            params.sleep_wake_timeout = value;
++        }
++    ).set_examples({LLAMA_EXAMPLE_SERVER}));
+     add_opt(common_arg(
+         {"--simple-io"},
+         "use basic IO for better compatibility in subprocesses and limited consoles",
+diff --git a/common/common.cpp b/common/common.cpp
+index 9ea6b51..42064ac 100644
+--- a/common/common.cpp
++++ b/common/common.cpp
+@@ -1151,6 +1151,9 @@ struct common_init_result::impl {
+ 
+     std::vector<common_sampler_ptr> samplers;
+     std::vector<llama_sampler_seq_config> samplers_seq_config;
++
++    // the parameters the context was created with, to create it again after free_context()
++    llama_context_params cparams = llama_context_default_params();
+ };
+ 
+ static const std::map<common_decision_type, std::string> COMMON_DECISION_TYPE_NAMES = {
+@@ -1390,6 +1393,8 @@ common_init_result::common_init_result(common_params & params, bool model_only)
+         cparams.n_samplers = pimpl->samplers_seq_config.size();
+     }
+ 
++    pimpl->cparams = cparams;
++
+     llama_context * lctx = llama_init_from_model(model, cparams);
+     if (lctx == NULL) {
+         COM_ERR("failed to create context with model '%s'\n", params.model.path.c_str());
+@@ -1436,24 +1441,11 @@ static void common_batch_set_zero_state(common_batch & batch, const llama_model
+     }
+ }
+ 
+-common_init_result_ptr common_init_from_params(common_params & params, bool model_only) {
+-    common_init_result_ptr res(new common_init_result(params, model_only));
+-
+-    llama_model * model = res->model();
+-    if (model == NULL) {
+-        COM_ERR("failed to load model '%s'\n", params.model.path.c_str());
+-        return res;
+-    }
+-
+-    if (model_only) {
+-        return res;
+-    }
+-
+-    llama_context * lctx = res->context();
+-    if (lctx == NULL) {
+-        COM_ERR("failed to create context with model '%s'\n", params.model.path.c_str());
+-        return res;
+-    }
++// applies the control vectors and lora adapters to a new context and warms it up
++// returns false if a step fails; the context is kept as it is (the caller decides)
++static bool common_context_setup(common_init_result & res, common_params & params) {
++    llama_model   * model = res.model();
++    llama_context * lctx  = res.context();
+ 
+     const llama_vocab * vocab = llama_model_get_vocab(model);
+ 
+@@ -1468,7 +1460,7 @@ common_init_result_ptr common_init_from_params(common_params & params, bool mode
+ 
+         const auto cvec = common_control_vector_load(params.control_vectors, llama_model_n_layer(model));
+         if (cvec.n_embd == -1) {
+-            return res;
++            return false;
+         }
+ 
+         int err = llama_set_adapter_cvec(
+@@ -1479,7 +1471,7 @@ common_init_result_ptr common_init_from_params(common_params & params, bool mode
+                 params.control_vector_layer_start,
+                 params.control_vector_layer_end);
+         if (err) {
+-            return res;
++            return false;
+         }
+     }
+ 
+@@ -1503,7 +1495,7 @@ common_init_result_ptr common_init_from_params(common_params & params, bool mode
+         }
+ 
+         if (!ok) {
+-            return res;
++            return false;
+         }
+     }
+ 
+@@ -1551,12 +1543,60 @@ common_init_result_ptr common_init_from_params(common_params & params, bool mode
+         llama_perf_context_reset(lctx);
+ 
+         // reset samplers to reset RNG state after warmup to the seeded state
+-        res->reset_samplers();
++        res.reset_samplers();
++    }
++
++    return true;
++}
++
++common_init_result_ptr common_init_from_params(common_params & params, bool model_only) {
++    common_init_result_ptr res(new common_init_result(params, model_only));
++
++    llama_model * model = res->model();
++    if (model == NULL) {
++        COM_ERR("failed to load model '%s'\n", params.model.path.c_str());
++        return res;
++    }
++
++    if (model_only) {
++        return res;
++    }
++
++    llama_context * lctx = res->context();
++    if (lctx == NULL) {
++        COM_ERR("failed to create context with model '%s'\n", params.model.path.c_str());
++        return res;
+     }
+ 
++    common_context_setup(*res, params);
++
+     return res;
+ }
+ 
++void common_init_result::free_context() {
++    pimpl->context.reset();
++}
++
++bool common_init_result::create_context(common_params & params) {
++    GGML_ASSERT(pimpl->model && !pimpl->context);
++
++    llama_context * lctx = llama_init_from_model(pimpl->model.get(), pimpl->cparams);
++    if (lctx == NULL) {
++        COM_WRN("could not create the context again with model '%s'\n", params.model.path.c_str());
++        return false;
++    }
++
++    pimpl->context.reset(lctx);
++    pimpl->threadpools.attach(lctx);
++
++    if (!common_context_setup(*this, params)) {
++        pimpl->context.reset();
++        return false;
++    }
++
++    return true;
++}
++
+ common_init_result::~common_init_result() = default;
+ 
+ std::string common_get_model_endpoint() {
+@@ -1856,6 +1896,12 @@ void common_threadpools::init(llama_context * ctx, const common_params & params)
+     llama_attach_threadpool(ctx, threadpool, threadpool_batch);
+ }
+ 
++void common_threadpools::attach(llama_context * ctx) {
++    if (threadpool) {
++        llama_attach_threadpool(ctx, threadpool, threadpool_batch);
++    }
++}
++
+ //
+ // Vocab utils
+ //
+diff --git a/common/common.h b/common/common.h
+index 2bd14d5..15bb1ea 100644
+--- a/common/common.h
++++ b/common/common.h
+@@ -692,6 +692,8 @@ struct common_params {
+     int enable_reasoning = -1; // -1 = auto, 0 = disable, 1 = enable
+     bool prefill_assistant = true; // if true, any trailing assistant message will be prefilled into the response
+     int sleep_idle_seconds = -1;   // if >0, server will sleep after this many seconds of idle time
++    bool sleep_keep_model  = false; // --sleep-mode context: sleep frees the contexts only, the model stays loaded
++    int sleep_wake_timeout = 10;    // seconds a context-mode wake keeps retrying for the GPU before answering 503
+ 
+     std::vector<std::string> api_keys;
+ 
+@@ -1037,6 +1039,13 @@ struct common_init_result {
+ 
+     std::vector<llama_adapter_lora_ptr> & lora();
+ 
++    // frees the context only: the model, the samplers and the lora adapters stay loaded
++    void free_context();
++
++    // creates the context again with the parameters of the first one, then applies the adapters and warms it up
++    // returns false (and keeps no context) if it cannot be created, e.g. when the device lacks free memory
++    bool create_context(common_params & params);
++
+ private:
+     struct impl;
+     std::unique_ptr<impl> pimpl;
+@@ -1078,6 +1087,9 @@ struct common_threadpools {
+ 
+     void init(llama_context * ctx, const common_params & params);
+ 
++    // attaches the pools made by init() to another context (a context created again after a sleep)
++    void attach(llama_context * ctx);
++
+ private:
+     ggml_threadpool * threadpool       = nullptr;
+     ggml_threadpool * threadpool_batch = nullptr;
+diff --git a/tools/server/README.md b/tools/server/README.md
+index 678596d..9a69a8d 100644
+--- a/tools/server/README.md
++++ b/tools/server/README.md
+@@ -253,6 +253,8 @@ For the full list of features, please refer to [server's changelog](https://gith
+ | `-sps, --slot-prompt-similarity SIMILARITY` | how much the prompt of a request must match the prompt of a slot in order to use that slot (default: 0.10, 0.0 = disabled) |
+ | `--lora-init-without-apply` | load LoRA adapters without applying them (apply later via POST /lora-adapters) (default: disabled) |
+ | `--sleep-idle-seconds SECONDS` | number of seconds of idleness after which the server will sleep (default: -1; -1 = disabled) |
++| `--sleep-mode {full,context}` | what sleeping frees (default: full)<br/>- full: the model and its contexts; waking loads the model again<br/>- context: the contexts only (KV cache, MoE cache, compute buffers); the model stays loaded,<br/>  the slots' prompts are kept in RAM and restored on wake |
++| `--sleep-wake-timeout SECONDS` | --sleep-mode context: seconds a wake retries while the GPU lacks room, then the request gets 503 and the server stays asleep (default: 10) |
+ | `--log-prompts-dir PATH` | Log prompts to directory (auto-created if not present; only used for debugging, default: disabled) |
+ | `--spec-draft-hf, -hfd, -hfrd, --hf-repo-draft <user>/<model>[:quant]` | Same as --hf-repo, but for the draft model (default: unused)<br/>(env: LLAMA_ARG_SPEC_DRAFT_HF_REPO) |
+ | `--spec-draft-threads, -td, --threads-draft N` | number of threads to use during generation (default: same as --threads) |
+@@ -2624,6 +2626,26 @@ Note that the following endpoints are exempt from being considered as incoming t
+ - `GET /models`
+ - `GET /metrics`
+ 
++### Sleeping with the model loaded (`--sleep-mode context`)
++
++With `--sleep-mode context`, a sleep frees only the contexts: the KV cache, the recurrent state, the MoE cache, the
++compute buffers and the draft (MTP) context. The model stays loaded, its weights on the GPU and its CPU experts in RAM,
++so a wake creates the contexts again in about a second instead of loading the model. This hands the GPU's memory to
++another program (for example a speech model) while the server is idle.
++
++- Each slot's prompt (its tokens, context checkpoints and draft state) is kept in RAM over the sleep and restored on
++  wake, so the next request of a conversation is not processed again. The RAM prompt cache (`--cache-ram`) is kept too.
++- A wake first checks that the GPU has the memory the contexts freed when they went to sleep, plus 256 MiB. If not, it
++  retries every 0.5 s for `--sleep-wake-timeout` seconds; then the waiting requests get `503` and the server stays
++  asleep, ready to try again on the next request.
++- `POST /sleep` puts the server to sleep now instead of after `--sleep-idle-seconds` (which must be set). It answers
++  `{"is_sleeping": true}`, `409` while a request keeps the server awake, or `503` if it did not sleep within 10 s.
++- What stays: the model's GPU buffers (and a multimodal projector, if loaded) and the CUDA context. The kept slot
++  states take RAM: about the KV cache's size for the tokens the slots hold (bounded by the context size).
++- Limits: the room check sums the free memory of all GPUs, and it measures what the contexts need as the change in
++  free memory around the sleep; another program allocating at that moment skews it. A program that takes the memory
++  between the check and the context creation can still make the backend abort.
++
+ ## More examples
+ 
+ ### Interactive mode
+diff --git a/tools/server/server-common.h b/tools/server/server-common.h
+index 6762730..1ae1b60 100644
+--- a/tools/server/server-common.h
++++ b/tools/server/server-common.h
+@@ -21,6 +21,7 @@
+ #include <mutex>
+ #include <thread>
+ #include <queue>
++#include <stdexcept>
+ #include <string>
+ #include <vector>
+ 
+@@ -57,6 +58,11 @@ static T json_value(const json & body, const std::string & key, const T & defaul
+     }
+ }
+ 
++// thrown when the server cannot serve a request now (e.g. it could not wake up), answered with 503
++struct server_unavailable_error : std::runtime_error {
++    using std::runtime_error::runtime_error;
++};
++
+ // https://community.openai.com/t/openai-chat-list-of-error-codes-and-types/357791/11
+ enum error_type {
+     ERROR_TYPE_INVALID_REQUEST,
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index 2e566b9..32e8013 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -1175,6 +1175,15 @@ private:
+ 
+     bool sleeping = false;
+ 
++    // --sleep-mode context: what a sleep keeps for the wake
++    struct server_slot_kept {
++        server_prompt prompt;     // tokens, checkpoints, lora of the slot's prompt
++        std::vector<uint8_t> tgt; // the slot's sequence state in the target context
++        std::vector<uint8_t> dft; // ... and in the draft (MTP) context
++    };
++    std::vector<server_slot_kept> slots_kept;
++    size_t ctx_dev_bytes = 0; // device memory the contexts freed at the last sleep, a wake needs it back
++
+     int64_t t_last_load_progress_ms = 0;
+ 
+     void destroy() {
+@@ -1193,22 +1202,156 @@ private:
+         mctx = nullptr;
+     }
+ 
+-    void handle_sleeping_state(bool new_state) {
+-        GGML_ASSERT(sleeping != new_state);
++    // returns false if the server could not leave the sleeping state (--sleep-mode context only); it then
++    // stays asleep and the wake can be tried again
++    bool handle_sleeping_state(bool new_state) {
++        if (sleeping == new_state) {
++            // only a context-mode wake can fail, and the queue then retries the callbacks that it put back to sleep
++            GGML_ASSERT(params_base.sleep_keep_model);
++            return true;
++        }
+         if (new_state) {
+             if (callback_state) {
+                 callback_state(SERVER_STATE_SLEEPING, {});
+                 // note: for sleeping == false, event is emitted by load_model()
+             }
+             SRV_INF("%s", "server is entering sleeping state\n");
+-            destroy();
++            if (params_base.sleep_keep_model) {
++                sleep_contexts();
++            } else {
++                destroy();
++            }
+         } else {
+             SRV_INF("%s", "server is exiting sleeping state\n");
+-            if (!load_model(params_base)) {
++            if (params_base.sleep_keep_model) {
++                if (!wake_contexts()) {
++                    return false;
++                }
++            } else if (!load_model(params_base)) {
+                 GGML_ABORT("failed to reload model after sleeping");
+             }
+         }
+         sleeping = new_state;
++        return true;
++    }
++
++    // free device memory of the GPUs, summed over the devices
++    static size_t dev_free_bytes() {
++        size_t res = 0;
++        for (size_t i = 0; i < ggml_backend_dev_count(); i++) {
++            ggml_backend_dev_t dev = ggml_backend_dev_get(i);
++            const auto type = ggml_backend_dev_type(dev);
++            if (type == GGML_BACKEND_DEVICE_TYPE_GPU || type == GGML_BACKEND_DEVICE_TYPE_IGPU) {
++                size_t free = 0;
++                size_t total = 0;
++                ggml_backend_dev_memory(dev, &free, &total);
++                res += free;
++            }
++        }
++        return res;
++    }
++
++    // free the target and draft contexts (KV cache, recurrent state, MoE cache, compute buffers), keep the model
++    void free_contexts() {
++        spec.reset();
++        spec_init.reset();
++
++        ctx_dft   = nullptr;
++        model_dft = nullptr;
++
++        if (llama_init && llama_init->context()) {
++            llama_init->free_context();
++        }
++        ctx_tgt = nullptr;
++    }
++
++    // --sleep-mode context: keep each slot's prompt and state in RAM, then free the contexts
++    void sleep_contexts() {
++        const size_t free_awake = dev_free_bytes();
++
++        slots_kept.clear();
++        size_t n_kept_bytes = 0;
++        size_t n_kept_dft   = 0;
++        int    n_kept       = 0;
++        for (auto & slot : slots) {
++            server_slot_kept kept;
++            if (slot.prompt.n_tokens() > 0) {
++                kept.tgt.resize(llama_state_seq_get_size_ext(ctx_tgt, slot.id, LLAMA_STATE_SEQ_FLAGS_NONE));
++                bool ok = llama_state_seq_get_data_ext(ctx_tgt, kept.tgt.data(), kept.tgt.size(), slot.id, LLAMA_STATE_SEQ_FLAGS_NONE) == kept.tgt.size();
++                if (ok && ctx_dft) {
++                    kept.dft.resize(llama_state_seq_get_size_ext(ctx_dft, slot.id, LLAMA_STATE_SEQ_FLAGS_NONE));
++                    ok = llama_state_seq_get_data_ext(ctx_dft, kept.dft.data(), kept.dft.size(), slot.id, LLAMA_STATE_SEQ_FLAGS_NONE) == kept.dft.size();
++                }
++                if (ok) {
++                    kept.prompt = std::move(slot.prompt);
++                    slot.prompt.clear();
++                    n_kept_bytes += kept.tgt.size() + kept.dft.size();
++                    n_kept_dft   += kept.dft.size();
++                    n_kept++;
++                } else {
++                    SLT_WRN(slot, "%s", "could not keep the prompt state for the sleep, it will be processed again\n");
++                    kept = server_slot_kept();
++                    slot.prompt.clear(); // the wake rebuilds the slots anyway; nothing claims the lost state
++                }
++            }
++            slots_kept.push_back(std::move(kept));
++        }
++
++        free_contexts();
++
++        const size_t free_asleep = dev_free_bytes();
++        ctx_dev_bytes = free_asleep > free_awake ? free_asleep - free_awake : 0;
++
++        SRV_INF("sleeping with the model loaded: the contexts freed %.1f MiB of device memory; "
++                "%d slot prompts kept in RAM (%.1f MiB, draft %.1f MiB)\n",
++                ctx_dev_bytes / (1024.0 * 1024.0), n_kept, n_kept_bytes / (1024.0 * 1024.0), n_kept_dft / (1024.0 * 1024.0));
++    }
++
++    // --sleep-mode context: create the contexts again and restore the slots' prompts
++    // returns false, with no context left, if the device lacks the memory the contexts need
++    bool wake_contexts() {
++        // a context created without enough room can abort in the backend instead of failing, so check first
++        const size_t margin = 256ull*1024*1024;
++        const size_t free_now = dev_free_bytes();
++        if (ctx_dev_bytes > 0 && free_now < ctx_dev_bytes + margin) {
++            SRV_WRN("cannot wake yet: %.1f MiB of device memory free, the contexts need %.1f MiB + %.1f MiB margin\n",
++                    free_now / (1024.0 * 1024.0), ctx_dev_bytes / (1024.0 * 1024.0), margin / (1024.0 * 1024.0));
++            return false;
++        }
++
++        const int64_t t_start = ggml_time_us();
++
++        if (!load_model(params_base)) {
++            SRV_WRN("%s", "cannot wake yet: the contexts could not be created\n");
++            free_contexts();
++            return false;
++        }
++
++        int n_restored = 0;
++        for (size_t i = 0; i < slots_kept.size() && i < slots.size(); i++) {
++            auto & kept = slots_kept[i];
++            auto & slot = slots[i];
++            if (kept.prompt.n_tokens() == 0) {
++                continue;
++            }
++            bool ok = llama_state_seq_set_data_ext(ctx_tgt, kept.tgt.data(), kept.tgt.size(), slot.id, LLAMA_STATE_SEQ_FLAGS_NONE) == kept.tgt.size();
++            if (ok && !kept.dft.empty()) {
++                ok = ctx_dft != nullptr &&
++                    llama_state_seq_set_data_ext(ctx_dft, kept.dft.data(), kept.dft.size(), slot.id, LLAMA_STATE_SEQ_FLAGS_NONE) == kept.dft.size();
++            }
++            if (!ok) {
++                SLT_WRN(slot, "%s", "could not restore the prompt kept over the sleep, it will be processed again\n");
++                slot.prompt_clear();
++                continue;
++            }
++            slot.prompt = std::move(kept.prompt);
++            n_restored++;
++        }
++        slots_kept.clear();
++
++        SRV_INF("woke with the model loaded in %.1f ms, %d slot prompts restored\n", (ggml_time_us() - t_start) / 1000.0, n_restored);
++
++        return true;
+     }
+ 
+     struct load_progress_data {
+@@ -1348,7 +1491,15 @@ private:
+             params_base.load_progress_callback_user_data = &load_progress_text;
+         }
+ 
+-        llama_init = common_init_from_params(params_base);
++        // a --sleep-mode context wake keeps the model and creates only the context again
++        const bool keep_model = is_resume && params_base.sleep_keep_model && llama_init && llama_init->model();
++        if (keep_model) {
++            if (!llama_init->create_context(params_base)) {
++                return false;
++            }
++        } else {
++            llama_init = common_init_from_params(params_base);
++        }
+ 
+         model_tgt = llama_init->model();
+         ctx_tgt   = llama_init->context();
+@@ -1409,7 +1560,7 @@ private:
+             load_progress_callback(1.0f, &load_progress_spec);
+         }
+ 
+-        if (has_mmproj) {
++        if (has_mmproj && !(keep_model && mctx != nullptr)) {
+             if (!is_resume) {
+                 mtmd_helper_log_set(common_log_default_callback, nullptr);
+             }
+@@ -1650,7 +1801,9 @@ private:
+             }
+             SRV_TRC("%s", "use `--cache-ram 0` to disable the prompt cache\n");
+ 
+-            prompt_cache = std::make_unique<server_prompt_cache>(params_base.cache_ram_mib, n_ctx);
++            if (!(keep_model && prompt_cache)) {
++                prompt_cache = std::make_unique<server_prompt_cache>(params_base.cache_ram_mib, n_ctx);
++            }
+         } else {
+             SRV_TRC("%s", "prompt cache is disabled - use `--cache-ram N` to enable it\n");
+         }
+@@ -1697,7 +1850,7 @@ private:
+             update_slots();
+         });
+         queue_tasks.on_sleeping_state([this](bool sleeping) {
+-            handle_sleeping_state(sleeping);
++            return handle_sleeping_state(sleeping);
+         });
+ 
+         metrics.init();
+@@ -5208,6 +5361,7 @@ bool server_context::load_model(common_params & params) {
+ 
+ void server_context::start_loop() {
+     auto & params = impl->params_base;
++    impl->queue_tasks.set_wake_timeout(params.sleep_keep_model ? params.sleep_wake_timeout * 1000ll : 0);
+     impl->queue_tasks.start_loop(params.sleep_idle_seconds * 1000);
+ }
+ 
+@@ -5292,7 +5446,10 @@ struct server_res_generator : server_res_spipe {
+         // fast path in case sleeping is disabled
+         bypass_sleep |= sleep_idle_seconds < 0;
+         if (!bypass_sleep) {
+-            queue_tasks.wait_until_no_sleep();
++            if (!queue_tasks.wait_until_no_sleep()) {
++                throw server_unavailable_error("the server is asleep and could not wake up: "
++                    "the GPU lacks free memory (another process holds it), try again later");
++            }
+             queue_awake = &queue_tasks;
+         }
+     }
+@@ -5620,6 +5777,7 @@ server_routes::server_routes(const common_params & params, server_context & ctx_
+     //       so that on sleep phase, the callback is called before ctx is destroyed
+     queue_tasks.on_sleeping_state([this](bool is_sleeping) {
+         update_cached_responses(is_sleeping);
++        return true;
+     });
+ }
+ 
+@@ -5928,6 +6086,30 @@ void server_routes::init_routes() {
+         return res;
+     };
+ 
++    this->post_sleep = [this](const server_http_req &) {
++        auto res = create_response(true);
++        // note: do NOT use ctx_server here, this endpoint must be accessible during sleep
++        if (params.sleep_idle_seconds < 0) {
++            res->error(format_error_response("This server does not sleep. Start it with `--sleep-idle-seconds`", ERROR_TYPE_NOT_SUPPORTED));
++            return res;
++        }
++        const auto slept = queue_tasks.request_sleep(10000);
++        if (slept == SERVER_SLEEP_BUSY) {
++            res->error({
++                { "code",    409 },
++                { "message", "a request keeps the server awake, try again when it is done" },
++                { "type",    "conflict_error" },
++            });
++            return res;
++        }
++        if (slept != SERVER_SLEEP_ASLEEP) {
++            res->error(format_error_response("the server did not go to sleep in time, try again", ERROR_TYPE_UNAVAILABLE));
++            return res;
++        }
++        res->ok({{ "is_sleeping", true }});
++        return res;
++    };
++
+     this->post_props = [this](const server_http_req &) {
+         auto res = create_response();
+         if (!params.endpoint_props) {
+diff --git a/tools/server/server-context.h b/tools/server/server-context.h
+index 25b8e23..e65da1a 100644
+--- a/tools/server/server-context.h
++++ b/tools/server/server-context.h
+@@ -119,6 +119,7 @@ struct server_routes {
+     server_http_context::handler_t post_slots;
+     server_http_context::handler_t get_props;
+     server_http_context::handler_t post_props;
++    server_http_context::handler_t post_sleep; // sleep now instead of after --sleep-idle-seconds
+     server_http_context::handler_t post_infill;
+     server_http_context::handler_t post_completions;
+     server_http_context::handler_t post_completions_oai;
+diff --git a/tools/server/server-queue.cpp b/tools/server/server-queue.cpp
+index d5975c8..d7cdaf7 100644
+--- a/tools/server/server-queue.cpp
++++ b/tools/server/server-queue.cpp
+@@ -43,7 +43,7 @@ int server_queue::post(server_task && task, bool front) {
+     if (reset_timer) {
+         time_last_task = ggml_time_ms();
+     }
+-    condition_tasks.notify_one();
++    condition_tasks.notify_all(); // request_sleep() and wait_until_no_sleep() wait on it too
+     return task_id;
+ }
+ 
+@@ -69,7 +69,7 @@ int server_queue::post(std::vector<server_task> && tasks, bool front) {
+     if (reset_timer) {
+         time_last_task = ggml_time_ms();
+     }
+-    condition_tasks.notify_one();
++    condition_tasks.notify_all(); // request_sleep() and wait_until_no_sleep() wait on it too
+     return 0;
+ }
+ 
+@@ -78,7 +78,7 @@ void server_queue::defer(server_task && task) {
+     QUE_DBG("defer task, id = %d\n", task.id);
+     queue_tasks_deferred.push_back(std::move(task));
+     time_last_task = ggml_time_ms();
+-    condition_tasks.notify_one();
++    condition_tasks.notify_all(); // request_sleep() and wait_until_no_sleep() wait on it too
+ }
+ 
+ int server_queue::get_new_id() {
+@@ -109,23 +109,50 @@ void server_queue::pop_deferred_task(int id_slot) {
+         }
+     }
+     time_last_task = ggml_time_ms();
+-    condition_tasks.notify_one();
++    condition_tasks.notify_all(); // request_sleep() and wait_until_no_sleep() wait on it too
+ }
+ 
+-void server_queue::wait_until_no_sleep() {
++bool server_queue::wait_until_no_sleep() {
+     std::unique_lock<std::mutex> lock(mutex_tasks);
+     if (sleeping) {
+-        if (!req_stop_sleeping) {
+-            QUE_DBG("%s", "requesting to stop sleeping\n");
+-            req_stop_sleeping = true;
+-            condition_tasks.notify_one(); // only main thread is waiting on this
++        const int n_wake_failed_start = n_wake_failed;
++        // counted until this request is in flight: the server must not go back to sleep in between
++        // (a POST /sleep that takes the lock right after the wake would otherwise strand this request)
++        n_waking++;
++        while (sleeping && n_wake_failed == n_wake_failed_start) {
++            if (!req_stop_sleeping) {
++                QUE_DBG("%s", "requesting to stop sleeping\n");
++                req_stop_sleeping = true;
++                condition_tasks.notify_all();
++            }
++            QUE_DBG("%s", "waiting until no sleep\n");
++            condition_tasks.wait(lock);
++        }
++        n_waking--;
++        if (sleeping) {
++            return false; // the wake gave up
+         }
+-        QUE_DBG("%s", "waiting until no sleep\n");
+-        condition_tasks.wait(lock, [&]{
+-            return !sleeping;
+-        });
+     }
+     n_inflight++;
++    return true;
++}
++
++server_sleep_result server_queue::request_sleep(int64_t timeout_ms) {
++    std::unique_lock<std::mutex> lock(mutex_tasks);
++    if (sleeping) {
++        return SERVER_SLEEP_ASLEEP;
++    }
++    if (n_inflight > 0) {
++        return SERVER_SLEEP_BUSY; // at once; a request still waking is caught by the loop's should_sleep()
++    }
++    req_sleep_now = true;
++    condition_tasks.notify_all();
++    condition_tasks.wait_for(lock, std::chrono::milliseconds(timeout_ms), [&]{
++        return sleeping || !req_sleep_now || !running;
++    });
++    const bool busy = !sleeping && !req_sleep_now; // the loop cleared the request: a request came in meanwhile
++    req_sleep_now = false;
++    return sleeping ? SERVER_SLEEP_ASLEEP : busy ? SERVER_SLEEP_BUSY : SERVER_SLEEP_TIMEOUT;
+ }
+ 
+ void server_queue::release_inflight() {
+@@ -294,9 +321,16 @@ void server_queue::start_loop(int64_t idle_sleep_ms) {
+     constexpr auto max_wait_time = std::chrono::seconds(1);
+     auto should_sleep = [&]() -> bool {
+         // caller must hold mutex_tasks
+-        if (idle_sleep_ms < 0 || n_inflight > 0) {
++        if (idle_sleep_ms < 0 || n_inflight > 0 || n_waking > 0) {
++            if (req_sleep_now) {
++                req_sleep_now = false; // a request keeps the server awake: request_sleep() answers busy
++                condition_tasks.notify_all();
++            }
+             return false;
+         }
++        if (req_sleep_now) {
++            return true;
++        }
+         int64_t now = ggml_time_ms();
+         return (now - time_last_task) >= idle_sleep_ms;
+     };
+@@ -332,23 +366,52 @@ void server_queue::start_loop(int64_t idle_sleep_ms) {
+             if (should_sleep()) {
+                 QUE_INF("%s", "entering sleeping state\n");
+                 sleeping = true;
++                req_sleep_now = false;
+                 // Call order cb0 -> cb1 -> cb{N}
+                 for (auto & cb : callback_sleeping_state) {
+                     cb(true);
+                 }
+-                req_stop_sleeping = false;
+-                // wait until we are requested to exit sleeping state
+-                condition_tasks.wait(lock, [&]{
+-                    return (!running || req_stop_sleeping);
+-                });
+-                if (!running) { // may changed during sleep
+-                    break; // terminate
++                condition_tasks.notify_all(); // notify request_sleep()
++                bool woke = false;
++                while (!woke) {
++                    req_stop_sleeping = false;
++                    // wait until we are requested to exit sleeping state
++                    condition_tasks.wait(lock, [&]{
++                        return (!running || req_stop_sleeping);
++                    });
++                    if (!running) { // may changed during sleep
++                        break; // terminate
++                    }
++                    QUE_INF("%s", "exiting sleeping state\n");
++                    const int64_t t_give_up = ggml_time_ms() + wake_timeout_ms;
++                    while (running) {
++                        // Call order cb{N} -> cb1 -> cb0; a failed callback puts the ones it follows back to sleep
++                        woke = true;
++                        for (size_t i = callback_sleeping_state.size(); i > 0 && woke; i--) {
++                            if (!callback_sleeping_state[i - 1](false)) {
++                                woke = false;
++                                for (size_t k = i; k < callback_sleeping_state.size(); k++) {
++                                    callback_sleeping_state[k](true);
++                                }
++                            }
++                        }
++                        if (woke || ggml_time_ms() >= t_give_up) {
++                            break;
++                        }
++                        // retry in a while; the lock is released meanwhile so that other requests can queue
++                        condition_tasks.wait_for(lock, std::chrono::milliseconds(500), [&]{ return !running; });
++                    }
++                    if (!running) {
++                        break; // terminate
++                    }
++                    if (!woke) {
++                        QUE_WRN("%s", "could not exit sleeping state, staying asleep\n");
++                        n_wake_failed++;
++                        condition_tasks.notify_all(); // the requests waiting in wait_until_no_sleep() give up
++                    }
+                 }
+-                QUE_INF("%s", "exiting sleeping state\n");
+-                req_stop_sleeping = false;
+-                // Call order cb{N} -> cb1 -> cb0
+-                for (size_t i = callback_sleeping_state.size(); i > 0; i--) {
+-                    callback_sleeping_state[i - 1](false);
++                if (!running) {
++                    break; // terminate
+                 }
+                 sleeping = false;
+                 time_last_task = ggml_time_ms();
+@@ -357,7 +420,7 @@ void server_queue::start_loop(int64_t idle_sleep_ms) {
+             } else {
+                 // wait for new tasks or timeout for checking sleeping condition
+                 bool res = condition_tasks.wait_for(lock, max_wait_time, [&]{
+-                    return (!queue_tasks.empty() || !running);
++                    return (!queue_tasks.empty() || !running || req_sleep_now);
+                 });
+                 if (res) {
+                     break; // new task arrived or terminate
+diff --git a/tools/server/server-queue.h b/tools/server/server-queue.h
+index c788b80..3d1bc7f 100644
+--- a/tools/server/server-queue.h
++++ b/tools/server/server-queue.h
+@@ -10,6 +10,13 @@
+ #include <vector>
+ #include <unordered_set>
+ 
++// what request_sleep() found
++enum server_sleep_result {
++    SERVER_SLEEP_ASLEEP,  // the server sleeps
++    SERVER_SLEEP_BUSY,    // a request keeps it awake
++    SERVER_SLEEP_TIMEOUT, // it did not go to sleep in time
++};
++
+ // struct for managing server tasks
+ // in most cases, use server_response_reader to post new tasks and retrieve results
+ struct server_queue {
+@@ -20,6 +27,10 @@ private:
+     bool req_stop_sleeping = false;
+     int64_t time_last_task = 0;
+     int n_inflight = 0; // requests that keep the server awake, see wait_until_no_sleep()
++    int n_wake_failed = 0;       // wakes that gave up, see wait_until_no_sleep()
++    int n_waking = 0;            // requests woken but not yet in flight, see wait_until_no_sleep()
++    bool req_sleep_now = false;  // request_sleep(): sleep without waiting for the idle time
++    int64_t wake_timeout_ms = 0; // how long a wake retries before it gives up, see set_wake_timeout()
+ 
+     // queues
+     std::deque<server_task> queue_tasks;
+@@ -45,7 +56,7 @@ private:
+     // callback functions
+     std::function<bool(server_task &&, bool)> callback_new_task;
+     std::function<void(void)>                 callback_update_slots;
+-    std::vector<std::function<void(bool)>>    callback_sleeping_state;
++    std::vector<std::function<bool(bool)>>    callback_sleeping_state;
+ 
+ public:
+     ~server_queue() { worker_stop(); }
+@@ -69,7 +80,12 @@ public:
+     // if sleeping, request exiting sleep state and wait until it is done
+     // returns immediately if not sleeping
+     // the server then stays awake until the caller calls release_inflight()
+-    void wait_until_no_sleep();
++    // returns false if the wake gave up (see set_wake_timeout): the server is still asleep and the caller
++    // must not call release_inflight()
++    bool wait_until_no_sleep();
++
++    // sleep now instead of after the idle time, if no request keeps the server awake
++    server_sleep_result request_sleep(int64_t timeout_ms);
+ 
+     // let the server sleep again once the caller no longer uses the server state
+     void release_inflight();
+@@ -137,10 +153,18 @@ public:
+     // entering sleep: queue.sleeping = true --> cb0(true) --> cb1(true) --> cb2(true)
+     // leaving sleep: cb2(false) --> cb1(false) --> cb0(false) --> queue.sleeping = false
+     // note: caller will hold mutex_tasks while calling the callbacks
+-    void on_sleeping_state(std::function<void(bool)> callback) {
++    // a callback returns false if it could not leave the sleeping state (entering it must not fail): the queue
++    // then puts the callbacks it already woke back to sleep and retries until the wake timeout
++    void on_sleeping_state(std::function<bool(bool)> callback) {
+         callback_sleeping_state.push_back(std::move(callback));
+     }
+ 
++    // a wake that fails retries for this long, then gives up: the server stays asleep and the requests that
++    // waited for it get an error (0 = one try)
++    void set_wake_timeout(int64_t timeout_ms) {
++        wake_timeout_ms = timeout_ms;
++    }
++
+ private:
+     void cleanup_pending_task(int id_target);
+ 
+diff --git a/tools/server/server.cpp b/tools/server/server.cpp
+index 1d1774a..b20ad66 100644
+--- a/tools/server/server.cpp
++++ b/tools/server/server.cpp
+@@ -78,6 +78,10 @@ static server_http_context::handler_t ex_wrapper(server_http_context::handler_t
+         error_type error;
+         try {
+             return func(req);
++        } catch (const server_unavailable_error & e) {
++            // the server cannot serve the request now, e.g. it could not wake up (503)
++            error = ERROR_TYPE_UNAVAILABLE;
++            message = e.what();
+         } catch (const std::invalid_argument & e) {
+             // treat invalid_argument as invalid request (400)
+             error = ERROR_TYPE_INVALID_REQUEST;
+@@ -188,6 +192,9 @@ static void server_register_routes(server_http_context & ctx_http, server_routes
+     ctx_http.get ("/metrics",                  ex_wrapper(routes.get_metrics));
+     ctx_http.get ("/props",                    ex_wrapper(routes.get_props));
+     ctx_http.post("/props",                    ex_wrapper(routes.post_props));
++    if (routes.post_sleep) {
++        ctx_http.post("/sleep",                ex_wrapper(routes.post_sleep));
++    }
+     ctx_http.get ("/models",                   ex_wrapper(routes.get_models));
+     ctx_http.get ("/v1/models",                ex_wrapper(routes.get_models));
+     ctx_http.post("/completion",               ex_wrapper(routes.post_completions)); // legacy
+diff --git a/tools/server/tests/unit/test_sleep_context.py b/tools/server/tests/unit/test_sleep_context.py
+new file mode 100644
+index 0000000..6bc94dc
+--- /dev/null
++++ b/tools/server/tests/unit/test_sleep_context.py
+@@ -0,0 +1,316 @@
++import ctypes
++import glob
++import os
++import re
++import socket
++import subprocess
++import sys
++import threading
++import time
++
++import pytest
++
++from utils import *
++
++# --sleep-mode context: a sleep frees the contexts (KV cache, recurrent state, MoE cache, compute buffers, draft
++# context) and keeps the model, so a wake takes about a second and hands the GPU back to another program meanwhile.
++#
++# Needs an NVIDIA GPU (nvidia-smi, libcudart) and a local hybrid model with an MTP layer, named by
++# LLAMA_TEST_HYBRID_GGUF (e.g. Qwen3.5-0.8B), so the draft context and context checkpoints are part of what sleeps.
++MODEL = os.environ.get("LLAMA_TEST_HYBRID_GGUF")
++CUDART = (glob.glob("/usr/local/cuda*/lib64/libcudart.so") + [None])[0]
++pytestmark = [
++    pytest.mark.skipif(not MODEL, reason="set LLAMA_TEST_HYBRID_GGUF to a hybrid model with an MTP layer"),
++    pytest.mark.skipif(CUDART is None, reason="needs an NVIDIA GPU with libcudart"),
++]
++
++os.environ.setdefault("PORT", os.environ.get("LLAMA_SERVER_TEST_PORT_BASE", "8095"))
++
++# what a process holds on the GPU besides its buffers: the CUDA context with its cuBLAS handles
++# (214 MiB measured with Qwen4 on an RTX 3060 Ti, sm_86: 2,268 MiB asleep - 2,054 MiB model buffer)
++CUDA_CONTEXT_MIB = 400
++
++# long enough (~1k tokens) that the draft (MTP) context holds real state for each slot, not a few positions
++PROMPTS = [
++    " ".join(f"Page {i}: the printing press spread from Mainz to the town of number {i * 7}." for i in range(80))
++    + " The history of the printing press, in short:",
++    " ".join(f"Hive {i} in the garden holds {i * 3} frames of comb and one queen." for i in range(80))
++    + " A short guide to keeping bees in a small garden: first,",
++]
++
++
++@pytest.fixture(autouse=True)
++def stop_servers(monkeypatch):
++    # trace level: the tests read the model load and buffer size lines from the server log
++    monkeypatch.setenv("LLAMA_ARG_LOG_VERBOSITY", "4")
++    # the same as conftest.py's fixture, so the file also runs with --noconftest (no preset downloads)
++    yield
++    for s in set(server_instances):
++        s.stop()
++
++
++def start(tmp_path, sleep_mode, sleep_idle_seconds=3600, sleep_wake_timeout=None, cache_ram=0):
++    server = ServerProcess()
++    # a server left on the port would answer in place of this one
++    with socket.socket() as s:
++        assert s.connect_ex((server.server_host, server.server_port)) != 0, f"port {server.server_port} is already in use"
++    server.model_hf_repo = None
++    server.model_hf_file = None
++    server.model_file = MODEL
++    server.n_ctx = 8192
++    server.n_slots = len(PROMPTS)
++    server.n_gpu_layer = 99
++    server.cache_ram = cache_ram  # 0: no RAM prompt cache, what survives a sleep is what the sleep kept
++    server.temperature = 0.0
++    server.seed = 42
++    server.spec_type = "draft-mtp"
++    server.sleep_idle_seconds = sleep_idle_seconds
++    server.sleep_mode = sleep_mode
++    server.sleep_wake_timeout = sleep_wake_timeout
++    server.log_path = str(tmp_path / "server.log")
++    server.start()
++    return server
++
++
++def complete(server, id_slot, n_predict=16, prompt=None):
++    res = server.make_request("POST", "/completion", data={
++        "prompt": PROMPTS[id_slot] if prompt is None else prompt,
++        "id_slot": id_slot,
++        "n_predict": n_predict,
++        "cache_prompt": True,
++    })
++    assert res.status_code == 200, res.body
++    return res.body
++
++
++def is_sleeping(server):
++    res = server.make_request("GET", "/props")
++    assert res.status_code == 200
++    return res.body["is_sleeping"]
++
++
++def sleep_now(server):
++    res = server.make_request("POST", "/sleep")
++    assert res.status_code == 200, res.body
++    assert is_sleeping(server)
++
++
++def gpu_mib(server):
++    out = subprocess.run(
++        ["nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader,nounits"],
++        check=True, capture_output=True, text=True).stdout
++    for line in out.splitlines():
++        pid, mib = [x.strip() for x in line.split(",")]
++        if int(pid) == server.process.pid:
++            return int(mib)
++    return 0
++
++
++def server_log(server):
++    with open(server.log_path) as f:
++        return f.read()
++
++
++def model_mib(server):
++    sizes = re.findall(r"CUDA\d+ model buffer size = +([0-9.]+) MiB", server_log(server))
++    assert len(sizes) > 0, "the log has no model buffer size: is the model on the GPU?"
++    return sum(float(x) for x in sizes)
++
++
++def contexts_freed_mib(server):
++    freed = re.findall(r"the contexts freed ([0-9.]+) MiB", server_log(server))
++    assert len(freed) > 0, "the server logged no context sleep"
++    return float(freed[-1])
++
++
++def n_model_loads(server):
++    return server_log(server).count("load_tensors: loading model tensors")
++
++
++HOG = """
++import ctypes, sys, time
++rt = ctypes.CDLL(sys.argv[1])
++free, total = ctypes.c_size_t(), ctypes.c_size_t()
++assert rt.cudaMemGetInfo(ctypes.byref(free), ctypes.byref(total)) == 0
++n = free.value - int(sys.argv[2]) * 1024 * 1024
++p = ctypes.c_void_p()
++assert rt.cudaMalloc(ctypes.byref(p), ctypes.c_size_t(n)) == 0
++print("ready", flush=True)
++time.sleep(3600)
++"""
++
++
++def start_hog(leave_mib):
++    # another program takes the GPU's free memory, leaving leave_mib
++    hog = subprocess.Popen([sys.executable, "-c", HOG, CUDART, str(leave_mib)], stdout=subprocess.PIPE, text=True)
++    assert hog.stdout.readline().strip() == "ready"
++    return hog
++
++
++def test_context_sleep_frees_the_contexts_and_keeps_the_model(tmp_path):
++    server = start(tmp_path, "context")
++    complete(server, 0)
++    awake = gpu_mib(server)
++    loads = n_model_loads(server)
++    assert loads >= 1
++
++    sleep_now(server)
++    asleep = gpu_mib(server)
++    assert asleep < awake
++    assert asleep <= model_mib(server) + CUDA_CONTEXT_MIB
++
++    complete(server, 0)
++    assert n_model_loads(server) == loads
++
++
++def test_full_sleep_still_frees_the_model(tmp_path):
++    server = start(tmp_path, "full")
++    complete(server, 0)
++    assert gpu_mib(server) > 0, "nvidia-smi does not list the server"
++    loads = n_model_loads(server)
++
++    sleep_now(server)
++    assert gpu_mib(server) < model_mib(server)
++
++    complete(server, 0)
++    assert n_model_loads(server) == loads + 1
++
++
++def test_every_conversation_continues_after_context_sleep(tmp_path):
++    server = start(tmp_path, "context")
++    first  = [complete(server, i) for i in range(len(PROMPTS))]
++    awake  = [complete(server, i) for i in range(len(PROMPTS))]
++
++    sleep_now(server)
++    after = [complete(server, i) for i in range(len(PROMPTS))]
++
++    for i in range(len(PROMPTS)):
++        assert awake[i]["timings"]["cache_n"] > 0
++        assert after[i]["timings"]["cache_n"] == awake[i]["timings"]["cache_n"]
++        assert after[i]["content"] == awake[i]["content"] == first[i]["content"]
++        # the draft (MTP) context kept its state too: it drafts what it drafted awake
++        assert after[i]["timings"]["draft_n"] > 0
++        assert after[i]["timings"]["draft_n"] == awake[i]["timings"]["draft_n"]
++        assert after[i]["timings"]["draft_n_accepted"] == awake[i]["timings"]["draft_n_accepted"]
++
++
++def test_a_wake_without_gpu_room_answers_503_and_stays_alive(tmp_path):
++    server = start(tmp_path, "context", sleep_wake_timeout=1)
++    first = complete(server, 0)
++    sleep_now(server)
++
++    hog = start_hog(leave_mib=64)
++    try:
++        res = server.make_request("POST", "/completion", data={"prompt": PROMPTS[0], "id_slot": 0, "n_predict": 16})
++        assert res.status_code == 503
++        assert server.process.poll() is None
++        assert server.make_request("GET", "/health").status_code == 200
++        assert is_sleeping(server)
++    finally:
++        hog.kill()
++        hog.wait()
++
++    after = complete(server, 0)
++    assert after["content"] == first["content"]
++    assert after["timings"]["cache_n"] > 0
++    # the refused request left nothing in flight: the server can sleep again
++    sleep_now(server)
++
++
++def test_a_wake_needs_a_margin_above_what_the_contexts_freed(tmp_path):
++    # the contexts would fit, but their first batches can need more than they hold at creation: a wake waits for
++    # WAKE_MARGIN_MIB more, so that the backend never runs out of memory mid-batch (it aborts there)
++    WAKE_MARGIN_MIB = 256
++    server = start(tmp_path, "context", sleep_wake_timeout=1)
++    complete(server, 0)
++    sleep_now(server)
++
++    hog = start_hog(leave_mib=int(contexts_freed_mib(server)) + WAKE_MARGIN_MIB // 2)
++    try:
++        res = server.make_request("POST", "/completion", data={"prompt": PROMPTS[0], "id_slot": 0, "n_predict": 16})
++        assert res.status_code == 503
++    finally:
++        hog.kill()
++        hog.wait()
++
++    complete(server, 0)
++
++
++def test_a_wake_retries_until_the_gpu_has_room(tmp_path):
++    server = start(tmp_path, "context", sleep_wake_timeout=8)
++    first = complete(server, 0)
++    sleep_now(server)
++
++    hog = start_hog(leave_mib=64)
++    threading.Timer(2.0, hog.kill).start()  # the other program exits while the wake retries
++    t_start = time.time()
++    after = complete(server, 0)
++    hog.wait()
++    assert 2.0 <= time.time() - t_start < 8
++    assert after["content"] == first["content"]
++
++
++def test_the_ram_prompt_cache_is_kept_over_a_context_sleep(tmp_path):
++    # slot 0 holds the second conversation; the first went to the RAM prompt cache when the second took its slot
++    server = start(tmp_path, "context", cache_ram=1024)
++    complete(server, 0, prompt=PROMPTS[0])
++    complete(server, 0, prompt=PROMPTS[1])
++    back_awake = complete(server, 0, prompt=PROMPTS[0])["timings"]["cache_n"]
++    complete(server, 0, prompt=PROMPTS[1])
++
++    sleep_now(server)
++    back_after_wake = complete(server, 0, prompt=PROMPTS[0])["timings"]["cache_n"]
++    assert back_awake > 0
++    assert back_after_wake == back_awake
++
++
++def test_the_idle_timer_sleeps_and_a_request_wakes_in_context_mode(tmp_path):
++    server = start(tmp_path, "context", sleep_idle_seconds=1)
++    first = complete(server, 0)
++    t_start = time.time()
++    while not is_sleeping(server):
++        assert time.time() - t_start < 10, "the server did not go to sleep"
++        time.sleep(0.1)
++
++    after = complete(server, 0)
++    assert after["content"] == first["content"]
++    assert not is_sleeping(server)
++
++
++def test_sleep_endpoint_sleeps_now(tmp_path):
++    server = start(tmp_path, "context", sleep_idle_seconds=3600)
++    complete(server, 0)
++    t_start = time.time()
++    sleep_now(server)
++    assert time.time() - t_start < 5
++
++
++def test_sleep_endpoint_refuses_while_a_request_runs(tmp_path):
++    server = start(tmp_path, "context")
++    complete(server, 0)
++
++    done = threading.Event()
++
++    def long_request():
++        complete(server, 1, n_predict=4096)
++        done.set()
++
++    worker = threading.Thread(target=long_request)
++    worker.start()
++    try:
++        time.sleep(1.0)
++        assert not done.is_set(), "the long request ended before the sleep request: raise n_predict"
++        t_start = time.time()
++        res = server.make_request("POST", "/sleep")
++        assert res.status_code == 409
++        assert time.time() - t_start < 2, "the refusal must not wait for the request to end"
++        assert not is_sleeping(server)
++    finally:
++        worker.join()
++
++
++def test_sleep_endpoint_needs_sleep_enabled(tmp_path):
++    server = start(tmp_path, "context", sleep_idle_seconds=None)
++    res = server.make_request("POST", "/sleep")
++    assert res.status_code == 501
++    assert not is_sleeping(server)
+diff --git a/tools/server/tests/utils.py b/tools/server/tests/utils.py
+index 8a5234c..c2cdcb1 100644
+--- a/tools/server/tests/utils.py
++++ b/tools/server/tests/utils.py
+@@ -126,6 +126,8 @@ class ServerProcess:
+     no_mmproj: bool | None = None
+     media_path: str | None = None
+     sleep_idle_seconds: int | None = None
++    sleep_mode: str | None = None
++    sleep_wake_timeout: int | None = None
+     cache_ram: int | None = None
+     checkpoint_every: int | None = None
+     checkpoint_junction_min: int | None = None
+@@ -316,6 +318,10 @@ class ServerProcess:
+             server_args.extend(["--media-path", self.media_path])
+         if self.sleep_idle_seconds is not None:
+             server_args.extend(["--sleep-idle-seconds", self.sleep_idle_seconds])
++        if self.sleep_mode is not None:
++            server_args.extend(["--sleep-mode", self.sleep_mode])
++        if self.sleep_wake_timeout is not None:
++            server_args.extend(["--sleep-wake-timeout", self.sleep_wake_timeout])
+         if self.cache_ram is not None:
+             server_args.extend(["--cache-ram", self.cache_ram])
+         if self.checkpoint_every is not None:
+-- 
+2.53.0
+

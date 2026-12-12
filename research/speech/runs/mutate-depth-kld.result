@@ -1,0 +1,11 @@
+start 2026-12-10 01:23:43, breeze d924fbd
+unmutated: test rc=0
+forced code of the step before: test rc=1 caught
+forced code of the first step at every step: test rc=1 caught
+steps written out of order: test rc=1 caught
+dump without its codes: test rc=1 caught
+dump with only the first row's hidden state: test rc=1 caught
+replay ignores the temperature: test rc=1 caught
+replay ignores the CFG scale: test rc=1 caught
+forcing ignored (the drawn code conditions): test rc=134 OTHER EXIT (timeout or crash)
+restored: test rc=0; file equals the commit: yes

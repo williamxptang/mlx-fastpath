@@ -1,0 +1,11 @@
+PASSED unit/test_speculative.py::test_different_draft_min_draft_max
+PASSED unit/test_speculative.py::test_draft_n_ubatch_smaller_than_target
+PASSED unit/test_speculative.py::test_draft_token_probs
+PASSED unit/test_speculative.py::test_mtp_draft_matches_target
+PASSED unit/test_speculative.py::test_multi_requests_parallel[1-2]
+PASSED unit/test_speculative.py::test_multi_requests_parallel[2-2]
+PASSED unit/test_speculative.py::test_slot_ctx_not_exceeded
+PASSED unit/test_speculative.py::test_synth_ignores_target_tokens
+PASSED unit/test_speculative.py::test_synth_is_deterministic
+PASSED unit/test_speculative.py::test_with_and_without_draft
+PASSED unit/test_speculative.py::test_with_ctx_shift

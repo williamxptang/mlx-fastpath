@@ -1,0 +1,954 @@
+From 000ac73adb250078a3919737637fce56fcbece74 Mon Sep 17 00:00:00 2001
+From: WilliamXP <238735355+williamxptang@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 22:09:19 +0800
+Subject: [PATCH 1/5] depth decoder: optional fused attention
+ (BREEZE_DEPTH_FA=1) and one q/k/v matvec (BREEZE_DEPTH_QKV=1) in the frame
+ graph
+
+---
+ include/breeze/common.h        |  6 +++
+ include/breeze/depth_decoder.h |  5 ++
+ src/common.cpp                 | 21 +++++++++
+ src/depth_decoder.cpp          | 84 +++++++++++++++++++++++++++++++---
+ 4 files changed, 109 insertions(+), 7 deletions(-)
+
+diff --git a/include/breeze/common.h b/include/breeze/common.h
+index a68705c..3b7b8e0 100644
+--- a/include/breeze/common.h
++++ b/include/breeze/common.h
+@@ -50,6 +50,8 @@ struct Graph {
+ 
+     ggml_tensor * input_i32(const std::vector<int32_t> & data, int ne0, int ne1 = 1);
+     ggml_tensor * input_f32(const std::vector<float> & data, int ne0, int ne1 = 1, int ne2 = 1);
++    // stored as f16 (masks for the fused attention kernel), given as floats
++    ggml_tensor * input_f16(const std::vector<float> & data, int ne0, int ne1 = 1);
+     void write(ggml_tensor * node) { extra_roots.push_back(node); }
+ 
+     void compute(Backend & be, ggml_tensor * out);
+@@ -66,6 +68,10 @@ ggml_tensor * linear(ggml_context * ctx, ggml_tensor * w, ggml_tensor * x);
+ ggml_tensor * swiglu_ffn(ggml_context * ctx, ggml_tensor * x, ggml_tensor * gate,
+                          ggml_tensor * up, ggml_tensor * down);
+ 
++// the same as attention() in one fused kernel (ggml_flash_attn_ext, f32 accumulation); mask is f16 [n_kv, n_q]
++ggml_tensor * attention_fused(ggml_context * ctx, ggml_tensor * q, ggml_tensor * k, ggml_tensor * v,
++                              ggml_tensor * mask, float scale);
++
+ // q,k,v laid out as [head_dim, n_head, n_tokens]; returns [head_dim*n_head, n_q]
+ ggml_tensor * attention(ggml_context * ctx, ggml_tensor * q, ggml_tensor * k, ggml_tensor * v,
+                         ggml_tensor * mask, float scale, int n_head, int n_kv_head);
+diff --git a/include/breeze/depth_decoder.h b/include/breeze/depth_decoder.h
+index c5e46dd..1e5c963 100644
+--- a/include/breeze/depth_decoder.h
++++ b/include/breeze/depth_decoder.h
+@@ -47,6 +47,11 @@ struct DepthRunner {
+     std::vector<std::unique_ptr<DepthStep>> steps;
+     std::map<std::tuple<int, int, int>, std::unique_ptr<DepthFused>> fused; // plain streams, cfg streams, top k
+ 
++    // BREEZE_DEPTH_QKV=1: each layer's q, k and v weights as one matrix (their rows in that order), one matvec
++    std::vector<ggml_tensor *> wqkv;
++    ggml_context * wqkv_ctx = nullptr;
++    ggml_backend_buffer_t wqkv_buf = nullptr;
++
+     ~DepthRunner() { free(); }
+     void init(BreezeModel & m, int n_branches);
+     void free();
+diff --git a/src/common.cpp b/src/common.cpp
+index d619f3e..f802567 100644
+--- a/src/common.cpp
++++ b/src/common.cpp
+@@ -85,6 +85,15 @@ ggml_tensor * Graph::input_f32(const std::vector<float> & data, int ne0, int ne1
+     return t;
+ }
+ 
++ggml_tensor * Graph::input_f16(const std::vector<float> & data, int ne0, int ne1) {
++    ggml_tensor * t = ggml_new_tensor_2d(ctx, GGML_TYPE_F16, ne0, ne1);
++    ggml_set_input(t);
++    std::vector<uint8_t> bytes(data.size() * sizeof(ggml_fp16_t));
++    ggml_fp32_to_fp16_row(data.data(), (ggml_fp16_t *) bytes.data(), (int64_t) data.size());
++    pending.emplace_back(t, std::move(bytes));
++    return t;
++}
++
+ void Graph::compute(Backend & be, ggml_tensor * out) {
+     ggml_set_output(out);
+     for (ggml_tensor * r : extra_roots) ggml_build_forward_expand(gf, r);
+@@ -148,6 +157,18 @@ ggml_tensor * swiglu_ffn(ggml_context * ctx, ggml_tensor * x, ggml_tensor * gate
+     return ggml_mul_mat(ctx, down, ggml_swiglu_split(ctx, g, u));
+ }
+ 
++ggml_tensor * attention_fused(ggml_context * ctx, ggml_tensor * q, ggml_tensor * k, ggml_tensor * v,
++                              ggml_tensor * mask, float scale) {
++    const int hd = (int) q->ne[0];
++    const int n_head = (int) q->ne[1];
++    const int nq = (int) q->ne[2];
++    // [head_dim, n_tokens, n_head] views; the kernel reads strided k and v, and converts f32 k and v itself
++    ggml_tensor * out = ggml_flash_attn_ext(ctx, ggml_permute(ctx, q, 0, 2, 1, 3), ggml_permute(ctx, k, 0, 2, 1, 3),
++                                            ggml_permute(ctx, v, 0, 2, 1, 3), mask, scale, 0.0f, 0.0f);
++    ggml_flash_attn_ext_set_prec(out, GGML_PREC_F32);
++    return ggml_reshape_2d(ctx, out, hd * n_head, nq); // out is [head_dim, n_head, n_q]
++}
++
+ ggml_tensor * attention(ggml_context * ctx, ggml_tensor * q, ggml_tensor * k, ggml_tensor * v,
+                         ggml_tensor * mask, float scale, int n_head, int n_kv_head) {
+     (void) n_kv_head;
+diff --git a/src/depth_decoder.cpp b/src/depth_decoder.cpp
+index 0e3beec..1c9eca5 100644
+--- a/src/depth_decoder.cpp
++++ b/src/depth_decoder.cpp
+@@ -3,11 +3,15 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstdlib>
+ #include <stdexcept>
+ #include <string>
+ 
+ namespace breeze {
+ 
++static bool depth_merged_qkv();
++static void merge_qkv(BreezeModel & m, DepthRunner & r);
++
+ static std::vector<float> llama3_freq_factors(const DepthConfig & c) {
+     const int half = c.head_dim / 2;
+     std::vector<float> ff(half, 1.0f);
+@@ -52,6 +56,7 @@ void DepthRunner::init(BreezeModel & m, int n_branches) {
+ 
+     kv.init(m.backend, c.n_layer, c.head_dim, c.n_kv_head, nc + 1, n_branches);
+     freq_factors = llama3_freq_factors(c);
++    if (depth_merged_qkv()) merge_qkv(m, *this);
+     steps.resize(nc - 1);
+ }
+ 
+@@ -59,27 +64,90 @@ void DepthRunner::free() {
+     steps.clear();
+     fused.clear();
+     kv.free();
++    wqkv.clear();
++    if (wqkv_buf) ggml_backend_buffer_free(wqkv_buf);
++    if (wqkv_ctx) ggml_free(wqkv_ctx);
++    wqkv_buf = nullptr;
++    wqkv_ctx = nullptr;
++}
++
++// BREEZE_DEPTH_FA=1: the fused frame graph runs each layer's attention as one fused kernel (a mask in f16)
++static bool depth_fused_attention() {
++    static const bool on = std::getenv("BREEZE_DEPTH_FA") && std::atoi(std::getenv("BREEZE_DEPTH_FA")) != 0;
++    return on;
++}
++
++static bool depth_merged_qkv() {
++    static const bool on = std::getenv("BREEZE_DEPTH_QKV") && std::atoi(std::getenv("BREEZE_DEPTH_QKV")) != 0;
++    return on;
++}
++
++// q, k and v of a layer stacked into one weight: a quantized matrix is stored output row by output row, so the
++// stack is the three byte ranges one after another. Empty when the three differ in type or input width.
++static void merge_qkv(BreezeModel & m, DepthRunner & r) {
++    const DepthConfig & c = m.cfg.dd;
++    std::vector<ggml_tensor *> parts;
++    for (int il = 0; il < c.n_layer; il++)
++        for (const char * w : { ".attn_q.weight", ".attn_k.weight", ".attn_v.weight" })
++            parts.push_back(m.w("dd.blk." + std::to_string(il) + w));
++    for (ggml_tensor * t : parts)
++        if (t->type != parts[0]->type || t->ne[0] != parts[0]->ne[0] || !ggml_is_contiguous(t)) return;
++
++    ggml_init_params p{ ggml_tensor_overhead() * c.n_layer + 4096, nullptr, true };
++    r.wqkv_ctx = ggml_init(p);
++    for (int il = 0; il < c.n_layer; il++) {
++        int64_t rows = 0;
++        for (int j = 0; j < 3; j++) rows += parts[il * 3 + j]->ne[1];
++        r.wqkv.push_back(ggml_new_tensor_2d(r.wqkv_ctx, parts[0]->type, parts[0]->ne[0], rows));
++    }
++    r.wqkv_buf = ggml_backend_alloc_ctx_tensors(r.wqkv_ctx, m.backend.backend);
++    std::vector<uint8_t> bytes;
++    for (int il = 0; il < c.n_layer; il++) {
++        size_t off = 0;
++        for (int j = 0; j < 3; j++) {
++            ggml_tensor * t = parts[il * 3 + j];
++            bytes.resize(ggml_nbytes(t));
++            ggml_backend_tensor_get(t, bytes.data(), 0, bytes.size());
++            ggml_backend_tensor_set(r.wqkv[il], bytes.data(), off, bytes.size());
++            off += bytes.size();
++        }
++    }
+ }
+ 
+ // kv(il, k, v, kfull, vfull) hands back the full keys and values this step attends over
++// fused: mask is f16 and attention runs as one kernel (see depth_fused_attention); wqkv: one matvec for q, k, v
+ template <typename KvFn>
+ static ggml_tensor * dd_layer(ggml_context * ctx, BreezeModel & m, ggml_tensor * x, int il,
+-                              ggml_tensor * pos, ggml_tensor * ff, ggml_tensor * mask, int n, KvFn && kv) {
++                              ggml_tensor * pos, ggml_tensor * ff, ggml_tensor * mask, int n, KvFn && kv,
++                              bool fused = false, ggml_tensor * wqkv = nullptr) {
+     const DepthConfig & c = m.cfg.dd;
+     const std::string p = "dd.blk." + std::to_string(il);
+     const float scale = 1.0f / std::sqrt((float) c.head_dim);
+ 
+     ggml_tensor * res = x;
+     ggml_tensor * h = rms_norm(ctx, x, m.w(p + ".attn_norm.weight"), c.rms_eps);
+-    ggml_tensor * q = ggml_reshape_3d(ctx, linear(ctx, m.w(p + ".attn_q.weight"), h), c.head_dim, c.n_head, n);
+-    ggml_tensor * k = ggml_reshape_3d(ctx, linear(ctx, m.w(p + ".attn_k.weight"), h), c.head_dim, c.n_kv_head, n);
+-    ggml_tensor * v = ggml_reshape_3d(ctx, linear(ctx, m.w(p + ".attn_v.weight"), h), c.head_dim, c.n_kv_head, n);
++    ggml_tensor * q, * k, * v;
++    if (wqkv) {
++        // rows [0, q) are q, then k, then v; each head's slice is contiguous inside a token's column
++        ggml_tensor * qkv = linear(ctx, wqkv, h);
++        const size_t es = ggml_element_size(qkv);
++        const size_t hs = (size_t) c.head_dim * es;
++        const size_t nq = (size_t) c.n_head * hs, nk = (size_t) c.n_kv_head * hs;
++        q = ggml_view_3d(ctx, qkv, c.head_dim, c.n_head, n, hs, qkv->nb[1], 0);
++        k = ggml_view_3d(ctx, qkv, c.head_dim, c.n_kv_head, n, hs, qkv->nb[1], nq);
++        v = ggml_view_3d(ctx, qkv, c.head_dim, c.n_kv_head, n, hs, qkv->nb[1], nq + nk);
++    } else {
++        q = ggml_reshape_3d(ctx, linear(ctx, m.w(p + ".attn_q.weight"), h), c.head_dim, c.n_head, n);
++        k = ggml_reshape_3d(ctx, linear(ctx, m.w(p + ".attn_k.weight"), h), c.head_dim, c.n_kv_head, n);
++        v = ggml_reshape_3d(ctx, linear(ctx, m.w(p + ".attn_v.weight"), h), c.head_dim, c.n_kv_head, n);
++    }
+     q = ggml_rope_ext(ctx, q, pos, ff, c.head_dim, GGML_ROPE_TYPE_NEOX, 0, c.rope_theta, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f);
+     k = ggml_rope_ext(ctx, k, pos, ff, c.head_dim, GGML_ROPE_TYPE_NEOX, 0, c.rope_theta, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f);
+ 
+     ggml_tensor * kfull = nullptr, * vfull = nullptr;
+     kv(il, k, v, kfull, vfull);
+-    ggml_tensor * a = attention(ctx, q, kfull, vfull, mask, scale, c.n_head, c.n_kv_head);
++    ggml_tensor * a = fused ? attention_fused(ctx, q, kfull, vfull, mask, scale)
++                            : attention(ctx, q, kfull, vfull, mask, scale, c.n_head, c.n_kv_head);
+     a = linear(ctx, m.w(p + ".attn_output.weight"), a);
+     x = ggml_add(ctx, res, a);
+ 
+@@ -182,10 +250,12 @@ static std::unique_ptr<DepthFused> build_depth_fused(BreezeModel & m, DepthRunne
+         std::vector<int32_t> pos_i(n_tok);
+         for (int i = 0; i < n_tok; i++) pos_i[i] = start + i / rows;
+         ggml_tensor * pos = g.input_i32(pos_i, n_tok);
+-        ggml_tensor * mask = g.input_f32(build_branch_causal_mask(n_tok, total, start, rows), total, n_tok);
++        const bool fa = depth_fused_attention();
++        const std::vector<float> mask_v = build_branch_causal_mask(n_tok, total, start, rows);
++        ggml_tensor * mask = fa ? g.input_f16(mask_v, total, n_tok) : g.input_f32(mask_v, total, n_tok);
+ 
+         for (int il = 0; il < c.n_layer; il++)
+-            x = dd_layer(ctx, m, x, il, pos, ff, mask, n_tok, kv);
++            x = dd_layer(ctx, m, x, il, pos, ff, mask, n_tok, kv, fa, r.wqkv.empty() ? nullptr : r.wqkv[il]);
+         x = rms_norm(ctx, x, m.w("dd.output_norm.weight"), c.rms_eps);
+ 
+         ggml_tensor * last = ggml_cont(ctx, ggml_view_2d(ctx, x, c.hidden, rows, x->nb[1], (size_t) (n_tok - rows) * x->nb[1]));
+-- 
+2.53.0
+
+
+From 091c4843bf86f600c43bdceaced4e7419ca455bf Mon Sep 17 00:00:00 2001
+From: WilliamXP <238735355+williamxptang@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 22:28:46 +0800
+Subject: [PATCH 2/5] depth decoder: DepthOptions (merged q/k/v, one-kernel
+ attention via GGML_OP_DEPTH_ATTN), the flash-attention option dropped; depth
+ test runs the fused graph each way
+
+---
+ include/breeze/common.h        |   6 --
+ include/breeze/depth_decoder.h |  18 +++++-
+ src/common.cpp                 |  21 ------
+ src/depth_decoder.cpp          | 114 +++++++++++++++++++++++++--------
+ tests/depth_replay.cpp         |  14 ++--
+ third_party/ggml               |   2 +-
+ 6 files changed, 117 insertions(+), 58 deletions(-)
+
+diff --git a/include/breeze/common.h b/include/breeze/common.h
+index 3b7b8e0..a68705c 100644
+--- a/include/breeze/common.h
++++ b/include/breeze/common.h
+@@ -50,8 +50,6 @@ struct Graph {
+ 
+     ggml_tensor * input_i32(const std::vector<int32_t> & data, int ne0, int ne1 = 1);
+     ggml_tensor * input_f32(const std::vector<float> & data, int ne0, int ne1 = 1, int ne2 = 1);
+-    // stored as f16 (masks for the fused attention kernel), given as floats
+-    ggml_tensor * input_f16(const std::vector<float> & data, int ne0, int ne1 = 1);
+     void write(ggml_tensor * node) { extra_roots.push_back(node); }
+ 
+     void compute(Backend & be, ggml_tensor * out);
+@@ -68,10 +66,6 @@ ggml_tensor * linear(ggml_context * ctx, ggml_tensor * w, ggml_tensor * x);
+ ggml_tensor * swiglu_ffn(ggml_context * ctx, ggml_tensor * x, ggml_tensor * gate,
+                          ggml_tensor * up, ggml_tensor * down);
+ 
+-// the same as attention() in one fused kernel (ggml_flash_attn_ext, f32 accumulation); mask is f16 [n_kv, n_q]
+-ggml_tensor * attention_fused(ggml_context * ctx, ggml_tensor * q, ggml_tensor * k, ggml_tensor * v,
+-                              ggml_tensor * mask, float scale);
+-
+ // q,k,v laid out as [head_dim, n_head, n_tokens]; returns [head_dim*n_head, n_q]
+ ggml_tensor * attention(ggml_context * ctx, ggml_tensor * q, ggml_tensor * k, ggml_tensor * v,
+                         ggml_tensor * mask, float scale, int n_head, int n_kv_head);
+diff --git a/include/breeze/depth_decoder.h b/include/breeze/depth_decoder.h
+index 1e5c963..6e7092a 100644
+--- a/include/breeze/depth_decoder.h
++++ b/include/breeze/depth_decoder.h
+@@ -18,9 +18,24 @@ struct DepthStep {
+     ggml_tensor * logits = nullptr;
+ };
+ 
++// how the fused frame graph computes each layer's attention (fp-speech); from_env() reads the switches
++//   BREEZE_DEPTH_QKV=1  q, k and v from one matvec over the stacked weights
++//   BREEZE_DEPTH_ATTN=1 rotation, cache write and attention in one kernel (GGML_OP_DEPTH_ATTN; CUDA only, implies the
++//                       stacked weights; ignored on other backends)
++struct DepthOptions {
++    bool merged_qkv = false;
++    bool one_attn = false;
++    static DepthOptions from_env();
++};
++
+ // every codebook step and its sampling in one graph, so a frame is a single submit and readback
+ struct DepthFused {
+     Graph graph{16384};
++    // one_attn: this graph's own key and value cache per layer, written by the attention kernel as the steps run
++    std::vector<ggml_tensor *> kc, vc;
++    ggml_context * kv_ctx = nullptr;
++    ggml_backend_buffer_t kv_buf = nullptr;
++    ~DepthFused();
+     ggml_tensor * cb0 = nullptr;
+     ggml_tensor * hidden = nullptr;
+     ggml_tensor * noise = nullptr;
+@@ -43,6 +58,7 @@ struct DepthItem {
+ struct DepthRunner {
+     KVCache kv; // CFG branches share one cache, interleaved per position
+     int n_branch = 1;
++    DepthOptions opt;
+     std::vector<float> freq_factors;
+     std::vector<std::unique_ptr<DepthStep>> steps;
+     std::map<std::tuple<int, int, int>, std::unique_ptr<DepthFused>> fused; // plain streams, cfg streams, top k
+@@ -53,7 +69,7 @@ struct DepthRunner {
+     ggml_backend_buffer_t wqkv_buf = nullptr;
+ 
+     ~DepthRunner() { free(); }
+-    void init(BreezeModel & m, int n_branches);
++    void init(BreezeModel & m, int n_branches, const DepthOptions & options = DepthOptions::from_env());
+     void free();
+ 
+     // cond hidden first; force replaces the first n_force residual codebooks
+diff --git a/src/common.cpp b/src/common.cpp
+index f802567..d619f3e 100644
+--- a/src/common.cpp
++++ b/src/common.cpp
+@@ -85,15 +85,6 @@ ggml_tensor * Graph::input_f32(const std::vector<float> & data, int ne0, int ne1
+     return t;
+ }
+ 
+-ggml_tensor * Graph::input_f16(const std::vector<float> & data, int ne0, int ne1) {
+-    ggml_tensor * t = ggml_new_tensor_2d(ctx, GGML_TYPE_F16, ne0, ne1);
+-    ggml_set_input(t);
+-    std::vector<uint8_t> bytes(data.size() * sizeof(ggml_fp16_t));
+-    ggml_fp32_to_fp16_row(data.data(), (ggml_fp16_t *) bytes.data(), (int64_t) data.size());
+-    pending.emplace_back(t, std::move(bytes));
+-    return t;
+-}
+-
+ void Graph::compute(Backend & be, ggml_tensor * out) {
+     ggml_set_output(out);
+     for (ggml_tensor * r : extra_roots) ggml_build_forward_expand(gf, r);
+@@ -157,18 +148,6 @@ ggml_tensor * swiglu_ffn(ggml_context * ctx, ggml_tensor * x, ggml_tensor * gate
+     return ggml_mul_mat(ctx, down, ggml_swiglu_split(ctx, g, u));
+ }
+ 
+-ggml_tensor * attention_fused(ggml_context * ctx, ggml_tensor * q, ggml_tensor * k, ggml_tensor * v,
+-                              ggml_tensor * mask, float scale) {
+-    const int hd = (int) q->ne[0];
+-    const int n_head = (int) q->ne[1];
+-    const int nq = (int) q->ne[2];
+-    // [head_dim, n_tokens, n_head] views; the kernel reads strided k and v, and converts f32 k and v itself
+-    ggml_tensor * out = ggml_flash_attn_ext(ctx, ggml_permute(ctx, q, 0, 2, 1, 3), ggml_permute(ctx, k, 0, 2, 1, 3),
+-                                            ggml_permute(ctx, v, 0, 2, 1, 3), mask, scale, 0.0f, 0.0f);
+-    ggml_flash_attn_ext_set_prec(out, GGML_PREC_F32);
+-    return ggml_reshape_2d(ctx, out, hd * n_head, nq); // out is [head_dim, n_head, n_q]
+-}
+-
+ ggml_tensor * attention(ggml_context * ctx, ggml_tensor * q, ggml_tensor * k, ggml_tensor * v,
+                         ggml_tensor * mask, float scale, int n_head, int n_kv_head) {
+     (void) n_kv_head;
+diff --git a/src/depth_decoder.cpp b/src/depth_decoder.cpp
+index 1c9eca5..355ba31 100644
+--- a/src/depth_decoder.cpp
++++ b/src/depth_decoder.cpp
+@@ -2,6 +2,9 @@
+ #include "breeze/sampling.h"
+ 
+ #include <algorithm>
++#include <cstdio>
++#include <map>
++#include <string>
+ #include <cmath>
+ #include <cstdlib>
+ #include <stdexcept>
+@@ -9,9 +12,25 @@
+ 
+ namespace breeze {
+ 
+-static bool depth_merged_qkv();
+ static void merge_qkv(BreezeModel & m, DepthRunner & r);
+ 
++static bool env_on(const char * name) {
++    const char * v = std::getenv(name);
++    return v && std::atoi(v) != 0;
++}
++
++DepthOptions DepthOptions::from_env() {
++    DepthOptions o;
++    o.merged_qkv = env_on("BREEZE_DEPTH_QKV");
++    o.one_attn = env_on("BREEZE_DEPTH_ATTN");
++    return o;
++}
++
++DepthFused::~DepthFused() {
++    if (kv_buf) ggml_backend_buffer_free(kv_buf);
++    if (kv_ctx) ggml_free(kv_ctx);
++}
++
+ static std::vector<float> llama3_freq_factors(const DepthConfig & c) {
+     const int half = c.head_dim / 2;
+     std::vector<float> ff(half, 1.0f);
+@@ -42,9 +61,12 @@ static void check_shape(ggml_tensor * t, const std::string & name,
+         ", " + (n2 < 0 ? std::string("any") : std::to_string(n2)) + "]");
+ }
+ 
+-void DepthRunner::init(BreezeModel & m, int n_branches) {
++void DepthRunner::init(BreezeModel & m, int n_branches, const DepthOptions & options) {
+     free();
+     n_branch = n_branches;
++    opt = options;
++    opt.one_attn = opt.one_attn && m.backend.is_gpu;
++    opt.merged_qkv = opt.merged_qkv || opt.one_attn;
+     const DepthConfig & c = m.cfg.dd;
+     const int nc = m.cfg.num_codebooks;
+     const int vs = m.cfg.audio_vocab_size;
+@@ -56,7 +78,8 @@ void DepthRunner::init(BreezeModel & m, int n_branches) {
+ 
+     kv.init(m.backend, c.n_layer, c.head_dim, c.n_kv_head, nc + 1, n_branches);
+     freq_factors = llama3_freq_factors(c);
+-    if (depth_merged_qkv()) merge_qkv(m, *this);
++    if (opt.merged_qkv) merge_qkv(m, *this);
++    if (wqkv.empty()) opt.one_attn = false; // the kernel reads q, k and v from one matvec
+     steps.resize(nc - 1);
+ }
+ 
+@@ -71,16 +94,6 @@ void DepthRunner::free() {
+     wqkv_ctx = nullptr;
+ }
+ 
+-// BREEZE_DEPTH_FA=1: the fused frame graph runs each layer's attention as one fused kernel (a mask in f16)
+-static bool depth_fused_attention() {
+-    static const bool on = std::getenv("BREEZE_DEPTH_FA") && std::atoi(std::getenv("BREEZE_DEPTH_FA")) != 0;
+-    return on;
+-}
+-
+-static bool depth_merged_qkv() {
+-    static const bool on = std::getenv("BREEZE_DEPTH_QKV") && std::atoi(std::getenv("BREEZE_DEPTH_QKV")) != 0;
+-    return on;
+-}
+ 
+ // q, k and v of a layer stacked into one weight: a quantized matrix is stored output row by output row, so the
+ // stack is the three byte ranges one after another. Empty when the three differ in type or input width.
+@@ -114,12 +127,32 @@ static void merge_qkv(BreezeModel & m, DepthRunner & r) {
+     }
+ }
+ 
++// one_attn: the layer with GGML_OP_DEPTH_ATTN: q, k and v from one matvec, then rotation, the cache write and the
++// attention over this branch's earlier positions in one kernel (the same computation as dd_layer's)
++static ggml_tensor * dd_layer_one_attn(ggml_context * ctx, BreezeModel & m, ggml_tensor * x, int il, ggml_tensor * wqkv,
++                                       ggml_tensor * ff, ggml_tensor * kc, ggml_tensor * vc, int rows, int start) {
++    const DepthConfig & c = m.cfg.dd;
++    const std::string p = "dd.blk." + std::to_string(il);
++
++    ggml_tensor * res = x;
++    ggml_tensor * h = rms_norm(ctx, x, m.w(p + ".attn_norm.weight"), c.rms_eps);
++    ggml_tensor * a = ggml_depth_attn(ctx, linear(ctx, wqkv, h), ff, kc, vc, c.n_head, c.n_kv_head, rows, start,
++                                      1.0f / std::sqrt((float) c.head_dim), c.rope_theta);
++    a = linear(ctx, m.w(p + ".attn_output.weight"), a);
++    x = ggml_add(ctx, res, a);
++
++    res = x;
++    h = rms_norm(ctx, x, m.w(p + ".ffn_norm.weight"), c.rms_eps);
++    h = swiglu_ffn(ctx, h, m.w(p + ".ffn_gate.weight"), m.w(p + ".ffn_up.weight"), m.w(p + ".ffn_down.weight"));
++    return ggml_add(ctx, res, h);
++}
++
+ // kv(il, k, v, kfull, vfull) hands back the full keys and values this step attends over
+-// fused: mask is f16 and attention runs as one kernel (see depth_fused_attention); wqkv: one matvec for q, k, v
++// wqkv: one matvec for q, k, v
+ template <typename KvFn>
+ static ggml_tensor * dd_layer(ggml_context * ctx, BreezeModel & m, ggml_tensor * x, int il,
+                               ggml_tensor * pos, ggml_tensor * ff, ggml_tensor * mask, int n, KvFn && kv,
+-                              bool fused = false, ggml_tensor * wqkv = nullptr) {
++                              ggml_tensor * wqkv = nullptr) {
+     const DepthConfig & c = m.cfg.dd;
+     const std::string p = "dd.blk." + std::to_string(il);
+     const float scale = 1.0f / std::sqrt((float) c.head_dim);
+@@ -146,8 +179,7 @@ static ggml_tensor * dd_layer(ggml_context * ctx, BreezeModel & m, ggml_tensor *
+ 
+     ggml_tensor * kfull = nullptr, * vfull = nullptr;
+     kv(il, k, v, kfull, vfull);
+-    ggml_tensor * a = fused ? attention_fused(ctx, q, kfull, vfull, mask, scale)
+-                            : attention(ctx, q, kfull, vfull, mask, scale, c.n_head, c.n_kv_head);
++    ggml_tensor * a = attention(ctx, q, kfull, vfull, mask, scale, c.n_head, c.n_kv_head);
+     a = linear(ctx, m.w(p + ".attn_output.weight"), a);
+     x = ggml_add(ctx, res, a);
+ 
+@@ -221,6 +253,18 @@ static std::unique_ptr<DepthFused> build_depth_fused(BreezeModel & m, DepthRunne
+     f->inv_temp = g.input_f32(std::vector<float>(streams, 1.0f), streams);
+     ggml_tensor * ff = g.input_f32(r.freq_factors, (int) r.freq_factors.size());
+ 
++    const bool one_attn = r.opt.one_attn;
++    if (one_attn) {
++        // positions 0..nc of every row, written step by step by the kernel
++        ggml_init_params kp{ ggml_tensor_overhead() * c.n_layer * 2 + 1024, nullptr, true };
++        f->kv_ctx = ggml_init(kp);
++        for (int il = 0; il < c.n_layer; il++) {
++            f->kc.push_back(ggml_new_tensor_3d(f->kv_ctx, GGML_TYPE_F32, c.head_dim, c.n_kv_head, (int64_t) (nc + 1) * rows));
++            f->vc.push_back(ggml_new_tensor_3d(f->kv_ctx, GGML_TYPE_F32, c.head_dim, c.n_kv_head, (int64_t) (nc + 1) * rows));
++        }
++        f->kv_buf = ggml_backend_alloc_ctx_tensors(f->kv_ctx, m.backend.backend);
++    }
++
+     // the cache only lives inside this graph, so it just grows by concat
+     std::vector<ggml_tensor *> kc(c.n_layer, nullptr), vc(c.n_layer, nullptr);
+     auto kv = [&](int il, ggml_tensor * k, ggml_tensor * v, ggml_tensor *& kf, ggml_tensor *& vf) {
+@@ -247,15 +291,18 @@ static std::unique_ptr<DepthFused> build_depth_fused(BreezeModel & m, DepthRunne
+         }
+         ggml_tensor * x = linear(ctx, m.w("dd.in_proj.weight"), embed);
+ 
+-        std::vector<int32_t> pos_i(n_tok);
+-        for (int i = 0; i < n_tok; i++) pos_i[i] = start + i / rows;
+-        ggml_tensor * pos = g.input_i32(pos_i, n_tok);
+-        const bool fa = depth_fused_attention();
+-        const std::vector<float> mask_v = build_branch_causal_mask(n_tok, total, start, rows);
+-        ggml_tensor * mask = fa ? g.input_f16(mask_v, total, n_tok) : g.input_f32(mask_v, total, n_tok);
++        if (one_attn) {
++            for (int il = 0; il < c.n_layer; il++)
++                x = dd_layer_one_attn(ctx, m, x, il, r.wqkv[il], ff, f->kc[il], f->vc[il], rows, start);
++        } else {
++            std::vector<int32_t> pos_i(n_tok);
++            for (int i = 0; i < n_tok; i++) pos_i[i] = start + i / rows;
++            ggml_tensor * pos = g.input_i32(pos_i, n_tok);
++            ggml_tensor * mask = g.input_f32(build_branch_causal_mask(n_tok, total, start, rows), total, n_tok);
+ 
+-        for (int il = 0; il < c.n_layer; il++)
+-            x = dd_layer(ctx, m, x, il, pos, ff, mask, n_tok, kv, fa, r.wqkv.empty() ? nullptr : r.wqkv[il]);
++            for (int il = 0; il < c.n_layer; il++)
++                x = dd_layer(ctx, m, x, il, pos, ff, mask, n_tok, kv, r.wqkv.empty() ? nullptr : r.wqkv[il]);
++        }
+         x = rms_norm(ctx, x, m.w("dd.output_norm.weight"), c.rms_eps);
+ 
+         ggml_tensor * last = ggml_cont(ctx, ggml_view_2d(ctx, x, c.hidden, rows, x->nb[1], (size_t) (n_tok - rows) * x->nb[1]));
+@@ -289,6 +336,23 @@ static std::unique_ptr<DepthFused> build_depth_fused(BreezeModel & m, DepthRunne
+     }
+     f->codes = codes;
+     g.prepare(m.backend, codes);
++    // BREEZE_GRAPH_STATS=1: how many nodes of each op the frame graph runs (views and reshapes launch nothing)
++    if (std::getenv("BREEZE_GRAPH_STATS")) {
++        std::map<std::string, int> n_op;
++        int n_compute = 0;
++        for (int i = 0; i < ggml_graph_n_nodes(g.gf); i++) {
++            ggml_tensor * t = ggml_graph_node(g.gf, i);
++            const bool noop = t->op == GGML_OP_VIEW || t->op == GGML_OP_RESHAPE || t->op == GGML_OP_PERMUTE ||
++                              t->op == GGML_OP_TRANSPOSE || t->op == GGML_OP_NONE;
++            const std::string name = t->op == GGML_OP_UNARY ? std::string("UNARY_") + ggml_unary_op_name(ggml_get_unary_op(t))
++                                   : t->op == GGML_OP_GLU ? std::string("GLU") : std::string(ggml_op_name(t->op));
++            n_op[(noop ? "(view) " : "") + name]++;
++            n_compute += noop ? 0 : 1;
++        }
++        fprintf(stderr, "depth frame graph: %d nodes, %d that compute (rows %d, top_k %d)\n",
++                ggml_graph_n_nodes(g.gf), n_compute, rows, top_k);
++        for (const auto & kv : n_op) fprintf(stderr, "  %-24s %d\n", kv.first.c_str(), kv.second);
++    }
+     return f;
+ }
+ 
+diff --git a/tests/depth_replay.cpp b/tests/depth_replay.cpp
+index 504436e..41cee7d 100644
+--- a/tests/depth_replay.cpp
++++ b/tests/depth_replay.cpp
+@@ -170,14 +170,17 @@ static void test_depth(BreezeModel & m) {
+     require(cached.steps.empty() && !cached.kv.buffer, "depth cache was not released");
+ }
+ 
+-static void test_fused(BreezeModel & m) {
++// the fused frame graph, computed each way DepthOptions allows, against the stepped graphs of the plain ops
++static void test_fused(BreezeModel & m, const DepthOptions & opt) {
+     const int nc = m.cfg.num_codebooks;
+     const int vs = m.cfg.audio_vocab_size;
+     std::mt19937 inputs(7);
+     for (int nb : {1, 2}) {
+         DepthRunner fused, stepped;
+-        fused.init(m, nb);
+-        stepped.init(m, nb);
++        fused.init(m, nb, opt);
++        stepped.init(m, nb, DepthOptions());
++        require(!opt.one_attn || !m.backend.is_gpu || fused.opt.one_attn, "the one-kernel attention was not taken");
++        require(!opt.merged_qkv || !fused.wqkv.empty(), "the stacked q/k/v weights were not built");
+         for (int frame = 0; frame < 4; frame++) {
+             std::vector<std::vector<float>> hidden(nb, std::vector<float>(m.cfg.hidden_size));
+             for (auto & branch : hidden)
+@@ -386,7 +389,10 @@ int main(int argc, char ** argv) {
+             std::printf("testing %s with %s weights\n", fixture.model.backend.name(), quantized ? "Q8_0" : "F32");
+             test_graph(fixture.model.backend);
+             test_depth(fixture.model);
+-            test_fused(fixture.model);
++            DepthOptions qkv, one;
++            qkv.merged_qkv = true;
++            one.one_attn = true;
++            for (const DepthOptions & opt : {DepthOptions(), qkv, one}) test_fused(fixture.model, opt);
+             test_batched_depth(fixture.model);
+             test_batched_backbone(fixture.model);
+             test_backbone(fixture.model);
+diff --git a/third_party/ggml b/third_party/ggml
+index 36da571..f937cae 160000
+--- a/third_party/ggml
++++ b/third_party/ggml
+@@ -1 +1 @@
+-Subproject commit 36da57138425487184aa1da2eee2cde155909c6f
++Subproject commit f937cae433a059d716f6e31d1ba2db3e3263fe46
+-- 
+2.53.0
+
+
+From ca7fc6e61fba581ff0a1a41298ef0dc9ffde3b1c Mon Sep 17 00:00:00 2001
+From: WilliamXP <238735355+williamxptang@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 23:21:30 +0800
+Subject: [PATCH 3/5] depth decoder: the one-kernel path only where the backend
+ runs the op (asked with a dummy node); depth test also at the real head
+ layout (8 + 2 heads of 128)
+
+---
+ include/breeze/depth_decoder.h |  4 +--
+ src/depth_decoder.cpp          | 19 +++++++++++++-
+ tests/depth_replay.cpp         | 45 ++++++++++++++++++++--------------
+ third_party/ggml               |  2 +-
+ 4 files changed, 48 insertions(+), 22 deletions(-)
+
+diff --git a/include/breeze/depth_decoder.h b/include/breeze/depth_decoder.h
+index 6e7092a..1e205c4 100644
+--- a/include/breeze/depth_decoder.h
++++ b/include/breeze/depth_decoder.h
+@@ -20,8 +20,8 @@ struct DepthStep {
+ 
+ // how the fused frame graph computes each layer's attention (fp-speech); from_env() reads the switches
+ //   BREEZE_DEPTH_QKV=1  q, k and v from one matvec over the stacked weights
+-//   BREEZE_DEPTH_ATTN=1 rotation, cache write and attention in one kernel (GGML_OP_DEPTH_ATTN; CUDA only, implies the
+-//                       stacked weights; ignored on other backends)
++//   BREEZE_DEPTH_ATTN=1 rotation, cache write and attention in one kernel (GGML_OP_DEPTH_ATTN; implies the stacked
++//                       weights; ignored where the backend cannot run the op for this model's shape: only CUDA can)
+ struct DepthOptions {
+     bool merged_qkv = false;
+     bool one_attn = false;
+diff --git a/src/depth_decoder.cpp b/src/depth_decoder.cpp
+index 355ba31..b5388dd 100644
+--- a/src/depth_decoder.cpp
++++ b/src/depth_decoder.cpp
+@@ -26,6 +26,23 @@ DepthOptions DepthOptions::from_env() {
+     return o;
+ }
+ 
++// whether the backend can run GGML_OP_DEPTH_ATTN for this model's depth decoder (asked with a dummy node)
++static bool backend_runs_depth_attn(BreezeModel & m) {
++    const DepthConfig & c = m.cfg.dd;
++    const int nc = m.cfg.num_codebooks;
++    ggml_init_params p{ ggml_tensor_overhead() * 8, nullptr, true };
++    ggml_context * ctx = ggml_init(p);
++    ggml_tensor * qkv = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, (int64_t) c.head_dim * (c.n_head + 2 * c.n_kv_head), 2);
++    ggml_tensor * ff = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, c.head_dim / 2);
++    ggml_tensor * kc = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, c.head_dim, c.n_kv_head, nc + 1);
++    ggml_tensor * vc = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, c.head_dim, c.n_kv_head, nc + 1);
++    // the last step attends over the most positions (nc), the kernel caps the keys it holds
++    ggml_tensor * op = ggml_depth_attn(ctx, qkv, ff, kc, vc, c.n_head, c.n_kv_head, 1, nc - 1, 1.0f, c.rope_theta);
++    const bool ok = ggml_backend_supports_op(m.backend.backend, op);
++    ggml_free(ctx);
++    return ok;
++}
++
+ DepthFused::~DepthFused() {
+     if (kv_buf) ggml_backend_buffer_free(kv_buf);
+     if (kv_ctx) ggml_free(kv_ctx);
+@@ -65,7 +82,7 @@ void DepthRunner::init(BreezeModel & m, int n_branches, const DepthOptions & opt
+     free();
+     n_branch = n_branches;
+     opt = options;
+-    opt.one_attn = opt.one_attn && m.backend.is_gpu;
++    opt.one_attn = opt.one_attn && backend_runs_depth_attn(m);
+     opt.merged_qkv = opt.merged_qkv || opt.one_attn;
+     const DepthConfig & c = m.cfg.dd;
+     const int nc = m.cfg.num_codebooks;
+diff --git a/tests/depth_replay.cpp b/tests/depth_replay.cpp
+index 41cee7d..94bd042 100644
+--- a/tests/depth_replay.cpp
++++ b/tests/depth_replay.cpp
+@@ -55,18 +55,21 @@ struct Fixture {
+     BreezeModel model;
+     ~Fixture() { model.free(); }
+ 
+-    void init(bool gpu, bool quantized) {
++    // real_heads: the depth decoder's head layout of Breeze-TTS-2 (8 query and 2 kv heads of 128), the rest small
++    void init(bool gpu, bool quantized, bool real_heads = false) {
+         auto & m = model;
+         m.backend.init(gpu);
+         if (gpu && !m.backend.is_gpu) return;
+         m.cfg.hidden_size = 128;
+         m.cfg.audio_vocab_size = 32;
+-        m.cfg.dd.hidden = 64;
+         m.cfg.dd.n_layer = 2;
+-        m.cfg.dd.n_head = 2;
+-        m.cfg.dd.n_kv_head = 1;
+-        m.cfg.dd.head_dim = 32;
++        m.cfg.dd.n_head = real_heads ? 8 : 2;
++        m.cfg.dd.n_kv_head = real_heads ? 2 : 1;
++        m.cfg.dd.head_dim = real_heads ? 128 : 32;
++        m.cfg.dd.hidden = m.cfg.dd.n_head * m.cfg.dd.head_dim;
+         m.cfg.dd.ffn = 128;
++        const int dh = m.cfg.dd.hidden;                              // depth decoder width
++        const int dkv = m.cfg.dd.n_kv_head * m.cfg.dd.head_dim;      // its k and v width
+         m.cfg.bb.hidden = 128;
+         m.cfg.bb.n_layer = 2;
+         m.cfg.bb.n_head = 4;
+@@ -85,20 +88,20 @@ struct Fixture {
+             weights.push_back(t);
+         };
+         add("audio_embd.weight", 128, 32 * m.cfg.num_codebooks);
+-        add("dd.in_proj.weight", 128, 64);
+-        add("dd.codebooks_head.weight", 64, 32, m.cfg.num_codebooks - 1);
+-        add("dd.output_norm.weight", 64);
++        add("dd.in_proj.weight", 128, dh);
++        add("dd.codebooks_head.weight", dh, 32, m.cfg.num_codebooks - 1);
++        add("dd.output_norm.weight", dh);
+         for (int il = 0; il < 2; il++) {
+             const std::string p = "dd.blk." + std::to_string(il);
+-            add(p + ".attn_norm.weight", 64);
+-            add(p + ".attn_q.weight", 64, 64);
+-            add(p + ".attn_k.weight", 64, 32);
+-            add(p + ".attn_v.weight", 64, 32);
+-            add(p + ".attn_output.weight", 64, 64);
+-            add(p + ".ffn_norm.weight", 64);
+-            add(p + ".ffn_gate.weight", 64, 128);
+-            add(p + ".ffn_up.weight", 64, 128);
+-            add(p + ".ffn_down.weight", 128, 64);
++            add(p + ".attn_norm.weight", dh);
++            add(p + ".attn_q.weight", dh, dh);
++            add(p + ".attn_k.weight", dh, dkv);
++            add(p + ".attn_v.weight", dh, dkv);
++            add(p + ".attn_output.weight", dh, dh);
++            add(p + ".ffn_norm.weight", dh);
++            add(p + ".ffn_gate.weight", dh, 128);
++            add(p + ".ffn_up.weight", dh, 128);
++            add(p + ".ffn_down.weight", 128, dh);
+         }
+         add("bb.output_norm.weight", 128);
+         add("bb.lm_head.weight", 128, 33);
+@@ -179,7 +182,9 @@ static void test_fused(BreezeModel & m, const DepthOptions & opt) {
+         DepthRunner fused, stepped;
+         fused.init(m, nb, opt);
+         stepped.init(m, nb, DepthOptions());
+-        require(!opt.one_attn || !m.backend.is_gpu || fused.opt.one_attn, "the one-kernel attention was not taken");
++        // CUDA runs the kernel: there it must have been taken, not quietly replaced by the plain ops
++        const bool cuda = std::string(m.backend.name()).rfind("CUDA", 0) == 0;
++        require(!opt.one_attn || !cuda || fused.opt.one_attn, "the one-kernel attention was not taken");
+         require(!opt.merged_qkv || !fused.wqkv.empty(), "the stacked q/k/v weights were not built");
+         for (int frame = 0; frame < 4; frame++) {
+             std::vector<std::vector<float>> hidden(nb, std::vector<float>(m.cfg.hidden_size));
+@@ -393,6 +398,10 @@ int main(int argc, char ** argv) {
+             qkv.merged_qkv = true;
+             one.one_attn = true;
+             for (const DepthOptions & opt : {DepthOptions(), qkv, one}) test_fused(fixture.model, opt);
++            // the same at the real head layout (the kernel's head size and group size of the shipped model)
++            Fixture real;
++            real.init(gpu, quantized, true);
++            for (const DepthOptions & opt : {DepthOptions(), qkv, one}) test_fused(real.model, opt);
+             test_batched_depth(fixture.model);
+             test_batched_backbone(fixture.model);
+             test_backbone(fixture.model);
+diff --git a/third_party/ggml b/third_party/ggml
+index f937cae..d5bf3ae 160000
+--- a/third_party/ggml
++++ b/third_party/ggml
+@@ -1 +1 @@
+-Subproject commit f937cae433a059d716f6e31d1ba2db3e3263fe46
++Subproject commit d5bf3aed9140913fc89da9b091eafabad07454fd
+-- 
+2.53.0
+
+
+From eb61892cec55281e73cca081213d652f41755774 Mon Sep 17 00:00:00 2001
+From: WilliamXP <238735355+williamxptang@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 23:32:51 +0800
+Subject: [PATCH 4/5] depth test: GGML_OP_DEPTH_ATTN against the plain ops,
+ every step, both head layouts and 1 or 2 branches; the codes check allows a
+ near tie only for the kernel with q8_0 weights
+
+---
+ tests/depth_replay.cpp | 81 ++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 79 insertions(+), 2 deletions(-)
+
+diff --git a/tests/depth_replay.cpp b/tests/depth_replay.cpp
+index 94bd042..a735455 100644
+--- a/tests/depth_replay.cpp
++++ b/tests/depth_replay.cpp
+@@ -1,7 +1,7 @@
+ #include "breeze/depth_decoder.h"
+ #include "breeze/backbone.h"
+ 
+-#include <cmath>
++#include <algorithm>\n#include <cmath>\n#include <functional>
+ #include <cstdio>
+ #include <stdexcept>
+ #include <string>
+@@ -173,6 +173,73 @@ static void test_depth(BreezeModel & m) {
+     require(cached.steps.empty() && !cached.kv.buffer, "depth cache was not released");
+ }
+ 
++// GGML_OP_DEPTH_ATTN against the plain ops it replaces (the rotation with frequency factors, the growing keys and
++// values, the masked attention over each branch's earlier positions), every step of a frame, 1 and 2 branches.
++// The reference attention runs through ggml's matmuls, so values agree to rounding, not bit for bit.
++static void test_depth_attn_op(BreezeModel & m) {
++    if (std::string(m.backend.name()).rfind("CUDA", 0) != 0) return; // the op runs on CUDA only
++    const DepthConfig & c = m.cfg.dd;
++    const int nc = m.cfg.num_codebooks, hd = c.head_dim, nh = c.n_head, nkv = c.n_kv_head;
++    const float scale = 1.0f / std::sqrt((float) hd);
++    DepthRunner r;
++    r.init(m, 1, DepthOptions());
++    std::mt19937 rng(5);
++    int compared = 0;
++    for (int rows : {1, 2}) {
++        Graph g(16384);
++        ggml_context * ctx = g.ctx;
++        ggml_tensor * ff = g.input_f32(r.freq_factors, (int) r.freq_factors.size());
++        ggml_init_params kp{ggml_tensor_overhead() * 4, nullptr, true};
++        ggml_context * kctx = ggml_init(kp);
++        ggml_tensor * kc = ggml_new_tensor_3d(kctx, GGML_TYPE_F32, hd, nkv, (int64_t) (nc + 1) * rows);
++        ggml_tensor * vc = ggml_new_tensor_3d(kctx, GGML_TYPE_F32, hd, nkv, (int64_t) (nc + 1) * rows);
++        ggml_backend_buffer_t kbuf = ggml_backend_alloc_ctx_tensors(kctx, m.backend.backend);
++        ggml_tensor * kr = nullptr, * vr = nullptr;
++        std::vector<ggml_tensor *> by_op, by_ref;
++        for (int h = 0; h < nc - 1; h++) {
++            const int start = h == 0 ? 0 : h + 1, n_pos = h == 0 ? 2 : 1;
++            const int n = n_pos * rows, total = (start + n_pos) * rows;
++            std::vector<float> data((size_t) hd * (nh + 2 * nkv) * n);
++            for (float & x : data) x = (static_cast<int>(rng() % 2001) - 1000) * 0.001f;
++            ggml_tensor * qkv = g.input_f32(data, hd * (nh + 2 * nkv), n);
++            // the kernel; its steps run in this order (each reads the cache the earlier ones wrote)
++            ggml_tensor * a = ggml_depth_attn(ctx, qkv, ff, kc, vc, nh, nkv, rows, start, scale, c.rope_theta);
++            ggml_set_output(a);
++            g.write(a);
++            by_op.push_back(a);
++            // the plain ops, as dd_layer builds them from one q/k/v matvec
++            const size_t hs = (size_t) hd * sizeof(float);
++            ggml_tensor * q = ggml_view_3d(ctx, qkv, hd, nh, n, hs, qkv->nb[1], 0);
++            ggml_tensor * k = ggml_view_3d(ctx, qkv, hd, nkv, n, hs, qkv->nb[1], nh * hs);
++            ggml_tensor * v = ggml_view_3d(ctx, qkv, hd, nkv, n, hs, qkv->nb[1], (nh + nkv) * hs);
++            std::vector<int32_t> pos_i(n);
++            for (int i = 0; i < n; i++) pos_i[i] = start + i / rows;
++            ggml_tensor * pos = g.input_i32(pos_i, n);
++            q = ggml_rope_ext(ctx, q, pos, ff, hd, GGML_ROPE_TYPE_NEOX, 0, c.rope_theta, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f);
++            k = ggml_rope_ext(ctx, k, pos, ff, hd, GGML_ROPE_TYPE_NEOX, 0, c.rope_theta, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f);
++            kr = kr ? ggml_concat(ctx, kr, k, 2) : ggml_cont(ctx, k);
++            vr = vr ? ggml_concat(ctx, vr, v, 2) : ggml_cont(ctx, v);
++            ggml_tensor * mask = g.input_f32(build_branch_causal_mask(n, total, start, rows), total, n);
++            ggml_tensor * e = attention(ctx, q, kr, vr, mask, scale, nh, nkv);
++            ggml_set_output(e);
++            g.write(e);
++            by_ref.push_back(e);
++        }
++        g.compute(m.backend, by_ref.back());
++        for (size_t step = 0; step < by_op.size(); step++) {
++            const auto a = tensor_to_f32(by_op[step]), e = tensor_to_f32(by_ref[step]);
++            require(a.size() == e.size(), "attention output shape differs");
++            for (size_t i = 0; i < a.size(); i++, compared++)
++                require(std::isfinite(a[i]) && std::abs(a[i] - e[i]) <= 1e-3f * (1.0f + std::abs(e[i])),
++                        "the attention kernel differs from the plain ops at step " + std::to_string(step) +
++                        ", rows " + std::to_string(rows) + ", element " + std::to_string(i));
++        }
++        ggml_backend_buffer_free(kbuf);
++        ggml_free(kctx);
++    }
++    require(compared > 0, "nothing compared");
++}
++
+ // the fused frame graph, computed each way DepthOptions allows, against the stepped graphs of the plain ops
+ static void test_fused(BreezeModel & m, const DepthOptions & opt) {
+     const int nc = m.cfg.num_codebooks;
+@@ -205,7 +272,15 @@ static void test_fused(BreezeModel & m, const DepthOptions & opt) {
+                         for (int i = 0; i < vs; i++) l[i] = out[vs + i] + 3.0f * (out[i] - out[vs + i]);
+                     int above = 0;
+                     for (int i = 0; i < vs; i++) above += l[i] > l[codes[j]];
+-                    require(above < k, "fused code " + std::to_string(j) + " is outside the top " + std::to_string(k));
++                    // the kernel rounds differently from the plain ops; with q8_0 weights the matvecs quantize their
++                    // inputs to 8 bits, which can tip a near tie: only there a miss by under 0.5 % of the spread is allowed
++                    bool near_tie = false;
++                    if (above >= k && fused.opt.one_attn && ggml_is_quantized(m.w("dd.in_proj.weight")->type)) {
++                        std::vector<float> sorted(l);
++                        std::sort(sorted.begin(), sorted.end(), std::greater<float>());
++                        near_tie = sorted[k - 1] - l[codes[j]] <= 0.005f * (sorted.front() - sorted.back());
++                    }
++                    require(above < k || near_tie, "fused code " + std::to_string(j) + " is outside the top " + std::to_string(k));
+                 }
+             }
+         }
+@@ -402,6 +477,8 @@ int main(int argc, char ** argv) {
+             Fixture real;
+             real.init(gpu, quantized, true);
+             for (const DepthOptions & opt : {DepthOptions(), qkv, one}) test_fused(real.model, opt);
++            test_depth_attn_op(fixture.model);
++            test_depth_attn_op(real.model);
+             test_batched_depth(fixture.model);
+             test_batched_backbone(fixture.model);
+             test_backbone(fixture.model);
+-- 
+2.53.0
+
+
+From 8d3db2873dd2cf49adaf30a42aa213caa1e6d6e8 Mon Sep 17 00:00:00 2001
+From: WilliamXP <238735355+williamxptang@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 23:40:05 +0800
+Subject: [PATCH 5/5] depth: the test includes on three lines;
+ BREEZE_GRAPH_STATS read like the other switches; no stacked q/k/v when its
+ buffer cannot be had
+
+---
+ src/depth_decoder.cpp  | 9 ++++++++-
+ tests/depth_replay.cpp | 4 +++-
+ 2 files changed, 11 insertions(+), 2 deletions(-)
+
+diff --git a/src/depth_decoder.cpp b/src/depth_decoder.cpp
+index b5388dd..beec720 100644
+--- a/src/depth_decoder.cpp
++++ b/src/depth_decoder.cpp
+@@ -131,6 +131,13 @@ static void merge_qkv(BreezeModel & m, DepthRunner & r) {
+         r.wqkv.push_back(ggml_new_tensor_2d(r.wqkv_ctx, parts[0]->type, parts[0]->ne[0], rows));
+     }
+     r.wqkv_buf = ggml_backend_alloc_ctx_tensors(r.wqkv_ctx, m.backend.backend);
++    if (!r.wqkv_buf) {
++        // no room for the stacked copy: keep the three matvecs
++        r.wqkv.clear();
++        ggml_free(r.wqkv_ctx);
++        r.wqkv_ctx = nullptr;
++        return;
++    }
+     std::vector<uint8_t> bytes;
+     for (int il = 0; il < c.n_layer; il++) {
+         size_t off = 0;
+@@ -354,7 +361,7 @@ static std::unique_ptr<DepthFused> build_depth_fused(BreezeModel & m, DepthRunne
+     f->codes = codes;
+     g.prepare(m.backend, codes);
+     // BREEZE_GRAPH_STATS=1: how many nodes of each op the frame graph runs (views and reshapes launch nothing)
+-    if (std::getenv("BREEZE_GRAPH_STATS")) {
++    if (env_on("BREEZE_GRAPH_STATS")) {
+         std::map<std::string, int> n_op;
+         int n_compute = 0;
+         for (int i = 0; i < ggml_graph_n_nodes(g.gf); i++) {
+diff --git a/tests/depth_replay.cpp b/tests/depth_replay.cpp
+index a735455..bb20f39 100644
+--- a/tests/depth_replay.cpp
++++ b/tests/depth_replay.cpp
+@@ -1,7 +1,9 @@
+ #include "breeze/depth_decoder.h"
+ #include "breeze/backbone.h"
+ 
+-#include <algorithm>\n#include <cmath>\n#include <functional>
++#include <algorithm>
++#include <cmath>
++#include <functional>
+ #include <cstdio>
+ #include <stdexcept>
+ #include <string>
+-- 
+2.53.0
+

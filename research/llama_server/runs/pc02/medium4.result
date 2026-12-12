@@ -1,0 +1,21 @@
+start 2026-12-09 00:22:42, swap used 0 MiB, RAM available 29834 MiB
+model <pc>/Sabrent/AI Staging/Qwen4-35B-A3B/UD-Q4_K_XL-mtp1207/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf on nvme0n1 (Sabrent)
+lock0: up in 21 s, read 23574 MiB, , mlocked 8 MiB, vram 7597 MiB, RAM available 28815 MiB, swap 0 MiB
+lock0 k=1 rep=0: agg 46.7 tok/s, per request median 54.9 min 54.9, wall 10.97 s, errors 0
+lock0 k=1 rep=1: agg 58.2 tok/s, per request median 59.1 min 59.1, wall 8.79 s, errors 0
+lock0 k=2 rep=0: agg 46.6 tok/s, per request median 45.9 min 23.6, wall 21.97 s, errors 0
+lock0 k=2 rep=1: agg 66.8 tok/s, per request median 51.7 min 34.0, wall 15.34 s, errors 0
+lock0 k=4 rep=0: agg 66.3 tok/s, per request median 18.1 min 17.8, wall 30.91 s, errors 0
+lock0 k=4 rep=1: agg 63.6 tok/s, per request median 17.7 min 17.2, wall 32.2 s, errors 0
+lock0: busy doc60k took 142 s, exit 0, read 2621 MiB from the SSD
+lock0: edit + code after it took 17 s, exit 0, read 69 MiB from the SSD
+lock0: server unit memory 26122 MiB; before pressure lowest RAM available 26211 MiB, highest VRAM 7809 MiB
+lock0: pressure: hog holds 22714 MiB, RAM available 7881 MiB, mlocked 9 MiB, swap 89 MiB
+lock0: pressure code + edit took 0 s, exit 1, read 0 MiB from the SSD
+lock0: pressure new4k took 0 s, exit 1, read 0 MiB from the SSD
+lock0: KILL SWITCH: swap grew to 89 MiB
+lock0: DIED under pressure
+lock0: swap 87 MiB at the end
+lock0: kill switch fired: run ended
+restore: starting fast ... mode: fast (active), health: {"status":"ok"} RAM available 7550 MiB swap used 86 MiB VRAM 7527 MiB 
+done 2026-12-09 00:29:04

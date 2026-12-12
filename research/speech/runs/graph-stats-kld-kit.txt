@@ -1,0 +1,7 @@
+# BREEZE_GRAPH_STATS=1 on CUDA, fork d924fbd (the KLD kit built in, BREEZE_DEPTH_DUMP unset), q8_0, en-short, rose, seed 42, 2026-12-10 01:26:33
+## base
+depth frame graph: 5750 nodes, 4326 that compute (rows 1, top_k 50)
+## qkv
+depth frame graph: 5390 nodes, 3966 that compute (rows 1, top_k 50)
+## attn
+depth frame graph: 2714 nodes, 2550 that compute (rows 1, top_k 50)

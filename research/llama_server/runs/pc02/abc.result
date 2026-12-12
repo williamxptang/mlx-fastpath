@@ -1,0 +1,11 @@
+new shard sha256 df7f699db92f4950ec820c89925eb40d912ea6a4c3f0388610b37ffe8a9421e6
+bytes changed: blk.40.nextn.hc_head_up.weight Q5_K (256, 8192)
+bytes changed: blk.40.nextn.hnorm.weight F32 (8192,)
+911 tensors; same names, shapes and quant types: True; bytes changed in 30: ['40']
+speed new-mtp1: chat 50.6 code 52.3 edit 78.7 score 102.9
+speed new-mtp2: chat 51.0 code 55.3 edit 77.0 score 106.3
+speed new-mtp3p: chat 45.4 code 58.2 edit 77.6 score 103.6
+B = new-mtp2 (--spec-draft-n-max 2)
+abc-r1-B: 77 / 82 pass
+abc-r2-B: 9 / 50 pass
+abc-r3-B: 6 / 50 pass

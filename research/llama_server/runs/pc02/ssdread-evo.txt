@@ -1,0 +1,8 @@
+# ssdread.py on PC-02, 2026-12-08, model file shard 1 on the Samsung 860 EVO (SATA), 6 s per line
+chunk 2048 KiB x 1 threads: 498 MiB/s
+chunk 2048 KiB x 4 threads: 536 MiB/s
+chunk 2048 KiB x 16 threads: 540 MiB/s
+chunk 4 KiB x 1 threads: 34 MiB/s
+chunk 4 KiB x 12 threads: 227 MiB/s
+chunk 4 KiB x 64 threads: 247 MiB/s
+chunk 128 KiB x 12 threads: 497 MiB/s

@@ -1,0 +1,266 @@
+From 251e379eecb67d396516561dfa5db6e278bfc169 Mon Sep 17 00:00:00 2001
+From: fastpath <238735355+williamxptang@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 08:15:17 +0800
+Subject: [PATCH] common: n-gram map checks the next prompt against the tokens
+ it indexed (Patch B)
+
+A server slot keeps one n-gram map across requests. common_ngram_map_begin() assumed the next prompt continues
+the previous request: it cleaned up only when the prompt was shorter than the last checked position, and kept
+key_map_last_idx otherwise. A slot that served an unrelated request first then never indexed or searched the first
+tokens of the new prompt (up to where the previous request ended), so copy drafts (edits) were lost: on PC-02 an
+edit after a code request on the same slot ran at 1.03 tokens per step (42 tok/s) instead of 22-32 (78-96 tok/s).
+
+The map now keeps the tokens it indexes (history: last prompt + tokens seen by draft()); begin() takes the prefix
+the new prompt shares with them and cleans up from there. A prompt that continues the previous request is handled
+as before. tests/test-ngram-map.cpp: unrelated longer / shorter prompt, continued prompt copies from the shared
+part, continued prompt keeps a key's accepted length (5 mutants caught).
+---
+ common/ngram-map.cpp     |  31 +++++++---
+ common/ngram-map.h       |   3 +
+ tests/CMakeLists.txt     |   1 +
+ tests/test-ngram-map.cpp | 128 +++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 156 insertions(+), 7 deletions(-)
+ create mode 100644 tests/test-ngram-map.cpp
+
+diff --git a/common/ngram-map.cpp b/common/ngram-map.cpp
+index d1cb451..4924c18 100644
+--- a/common/ngram-map.cpp
++++ b/common/ngram-map.cpp
+@@ -2,6 +2,7 @@
+ #include "log.h"
+ #include "ngram-map.h"
+ 
++#include <algorithm>
+ #include <cinttypes>
+ #include <cstdint>
+ #include <cstdio>
+@@ -122,13 +123,21 @@ void common_ngram_map_begin(
+     common_ngram_map & map, const llama_tokens & tokens) {
+     size_t size_begin = tokens.size();
+ 
+-    LOG_DBG("%s: begin, idx_last_draft=%zu, new begin=%zu, #keys=%zu\n", __func__,
+-            map.idx_last_check, size_begin, map.keys.size());
++    // The map indexes positions of map.history. Only the part the new prompt shares with it is still valid: a server
++    // slot can get a prompt that is not a continuation of its previous request (another conversation, a side request).
++    size_t size_keep = 0;
++    const size_t size_cmp = std::min(map.history.size(), size_begin);
++    while (size_keep < size_cmp && map.history[size_keep] == tokens[size_keep]) {
++        ++size_keep;
++    }
++
++    LOG_DBG("%s: begin, idx_last_draft=%zu, new begin=%zu, shared=%zu, #keys=%zu\n", __func__,
++            map.idx_last_check, size_begin, size_keep, map.keys.size());
+ 
+     size_t idx_begin_cleanup = map.size_last_begin;
+-    if (idx_begin_cleanup > size_begin) {
+-        if (size_begin > (size_t) map.size_key + map.size_value) {
+-            idx_begin_cleanup = size_begin - map.size_key - map.size_value;
++    if (idx_begin_cleanup > size_keep) {
++        if (size_keep > (size_t) map.size_key + map.size_value) {
++            idx_begin_cleanup = size_keep - map.size_key - map.size_value;
+         } else {
+             idx_begin_cleanup = 0;
+         }
+@@ -136,7 +145,7 @@ void common_ngram_map_begin(
+     }
+ 
+     size_t count_map_entries_upd = 0;
+-    if (!map.key_map.empty() && size_begin < map.idx_last_check) {
++    if (!map.key_map.empty() && size_keep < map.idx_last_check) {
+         if (map.show_key_map_stats) {
+             // Print statistics of hash map map_key.
+             size_t count_nonzero = 0;
+@@ -168,7 +177,7 @@ void common_ngram_map_begin(
+         map.key_map_last_idx = (idx_begin_cleanup > 0) ? (uint32_t) (idx_begin_cleanup - 1) : 0;
+     }
+ 
+-    if (size_begin < map.idx_last_check && !map.keys.empty()) {
++    if (size_keep < map.idx_last_check && !map.keys.empty()) {
+         size_t count_keys = map.keys.size();
+         size_t count_keys_del = 0;
+         size_t count_values_del = 0;
+@@ -216,6 +225,7 @@ void common_ngram_map_begin(
+ 
+     map.idx_last_check = size_begin;
+     map.size_last_begin = size_begin;
++    map.history = tokens;
+ }
+ 
+ void common_ngram_map_draft(common_ngram_map & map,
+@@ -226,6 +236,13 @@ void common_ngram_map_draft(common_ngram_map & map,
+     map.last_draft_key_idx   = 0;
+     map.last_draft_value_idx = 0;
+ 
++    // Within a request the history only grows: append the new tokens (begin() compares the next prompt with it).
++    if (map.history.size() <= inp.size()) {
++        map.history.insert(map.history.end(), inp.begin() + map.history.size(), inp.end());
++    } else {
++        map.history = inp;
++    }
++
+     const size_t cur_len = inp.size();
+     const uint16_t n = map.size_key;
+     const uint16_t m = map.size_value;
+diff --git a/common/ngram-map.h b/common/ngram-map.h
+index 97608ef..ca1a908 100644
+--- a/common/ngram-map.h
++++ b/common/ngram-map.h
+@@ -87,6 +87,9 @@ struct common_ngram_map {
+ 
+     size_t   idx_last_check       = 0; // index of last check in context history
+ 
++    llama_tokens history;              // tokens the map indexes (last prompt + tokens seen since), to tell how much
++                                       // of the next prompt still matches them
++
+     // optional map "hash to ngram-index" for faster lookup of n-grams. map is empty if unused.
+     //
+     // uint32_t instead of size_t (size of current histories is << UINT32_MAX)
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 9066008..5294e6f 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -191,6 +191,7 @@ if (NOT WIN32 OR NOT BUILD_SHARED_LIBS)
+     llama_build_and_test(test-llama-grammar.cpp  LABEL behavior  LINK llama)
+     llama_build_and_test(test-batch-alloc.cpp  LABEL behavior  LINK llama)
+     llama_build_and_test(test-kv-cache.cpp LABEL behavior)
++    llama_build_and_test(test-ngram-map.cpp LABEL behavior)
+     target_include_directories(test-kv-cache PRIVATE ${PROJECT_SOURCE_DIR}/src)
+     llama_build_and_test(test-chat.cpp  LABEL behavior  WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+     target_include_directories(test-chat PRIVATE ${PROJECT_SOURCE_DIR}/tools/server)
+diff --git a/tests/test-ngram-map.cpp b/tests/test-ngram-map.cpp
+new file mode 100644
+index 0000000..fe36851
+--- /dev/null
++++ b/tests/test-ngram-map.cpp
+@@ -0,0 +1,128 @@
++// n-gram map drafter (common/ngram-map.cpp): a server slot keeps one map across requests, so the map must stay
++// correct when the next prompt on the slot is not a continuation of the previous one.
++
++#include "ngram-map.h"
++
++#include <cstdio>
++
++// sizes of ngram-map-k (common_params_speculative_ngram_map defaults)
++static const uint16_t N = 12;
++static const uint16_t M = 48;
++
++static llama_tokens run(int first, int count) {
++    llama_tokens t;
++    for (int i = 0; i < count; ++i) {
++        t.push_back(first + i);
++    }
++    return t;
++}
++
++static llama_tokens cat(llama_tokens a, const llama_tokens & b) {
++    a.insert(a.end(), b.begin(), b.end());
++    return a;
++}
++
++// One request on the slot: begin with the prompt, then a draft call after every generated token.
++static void serve(common_ngram_map & map, const llama_tokens & prompt, const llama_tokens & gen) {
++    common_ngram_map_begin(map, prompt);
++    llama_tokens inp = prompt;
++    for (llama_token t : gen) {
++        llama_tokens draft;
++        common_ngram_map_draft(map, inp, t, draft);
++        inp.push_back(t);
++    }
++}
++
++// The model has copied src[0..k) after prompt and just sampled src[k]: the draft should be src[k+1 .. k+1+M).
++static bool drafts_the_copy(common_ngram_map & map, const llama_tokens & prompt, const llama_tokens & src, int k) {
++    common_ngram_map_begin(map, prompt);
++    llama_tokens inp = prompt;
++    llama_tokens draft;
++    for (int i = 0; i <= k; ++i) {
++        draft.clear();
++        common_ngram_map_draft(map, inp, src[i], draft);
++        inp.push_back(src[i]);
++    }
++    const llama_tokens want(src.begin() + k + 1, src.begin() + k + 1 + M);
++    return draft == want;
++}
++
++int main() {
++    int failed = 0;
++    const llama_tokens file = run(4000, 300);
++    // an edit request: a short header, the file, a short instruction; the answer copies the file
++    const llama_tokens edit = cat(cat(run(3000, 5), file), run(5000, 10));
++
++    // A slot that served an unrelated request first. The copy source sits below where that request ended.
++    struct { const char * name; int prior_gen; } rows[] = {
++        { "the new prompt is longer than the previous request",  200 },
++        { "the new prompt is shorter than the previous request", 400 },
++    };
++    static_assert(sizeof(rows) / sizeof(rows[0]) > 0, "no rows");
++    for (const auto & row : rows) {
++        common_ngram_map map(N, M, true, 1);
++        serve(map, run(1000, 50), run(2000, row.prior_gen));
++        if (!drafts_the_copy(map, edit, file, 20)) {
++            fprintf(stderr, "FAIL: no copy draft after an unrelated request (%s)\n", row.name);
++            failed++;
++        }
++    }
++
++    // A slot whose next prompt continues the previous request: the old part stays usable as a copy source.
++    {
++        common_ngram_map map(N, M, true, 1);
++        const llama_tokens prompt = run(1000, 50);
++        const llama_tokens gen    = cat(run(2000, 20), file);
++        serve(map, prompt, gen);
++        if (!drafts_the_copy(map, cat(cat(prompt, gen), run(5000, 10)), file, 20)) {
++            fprintf(stderr, "FAIL: no copy draft from the part a continued prompt shares with the previous request\n");
++            failed++;
++        }
++    }
++
++    // A continued prompt keeps what the map learned in the previous answer: a key whose draft was accepted only in part
++    // drafts that many tokens next time. The slot served a short unrelated request before this conversation.
++    {
++        common_ngram_map map(N, M, true, 1);
++        serve(map, run(7000, 20), run(8000, 10));
++        const llama_tokens prompt = run(1000, 50);
++        common_ngram_map_begin(map, prompt);
++        llama_tokens inp = prompt;
++        llama_tokens draft;
++        // the previous answer: some text, the file, then the start of a second copy of the file
++        for (llama_token t : cat(run(2000, 20), file)) {
++            draft.clear();
++            common_ngram_map_draft(map, inp, t, draft);
++            inp.push_back(t);
++        }
++        for (int i = 0; i <= 20; ++i) {
++            draft.clear();
++            common_ngram_map_draft(map, inp, file[i], draft);
++            inp.push_back(file[i]);
++        }
++        if (draft.size() != M) {
++            fprintf(stderr, "FAIL: setup: expected a full draft in the second copy, got %zu tokens\n", draft.size());
++            failed++;
++        }
++        common_ngram_map_accept(map, 5);
++        // the next prompt continues the conversation; copying the file again reaches the same key
++        llama_tokens again;
++        common_ngram_map_begin(map, cat(inp, run(5000, 10)));
++        inp = cat(inp, run(5000, 10));
++        for (int i = 0; i <= 20; ++i) {
++            again.clear();
++            common_ngram_map_draft(map, inp, file[i], again);
++            inp.push_back(file[i]);
++        }
++        if (again.size() != 5) {
++            fprintf(stderr, "FAIL: a continued prompt forgot the accepted length of a key: draft of %zu tokens, want 5\n",
++                    again.size());
++            failed++;
++        }
++    }
++
++    if (failed == 0) {
++        printf("all n-gram map checks passed\n");
++    }
++    return failed == 0 ? 0 : 1;
++}
+-- 
+2.53.0
+

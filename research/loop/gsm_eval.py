@@ -66,7 +66,7 @@ with MemoryGuard(min_free_gb=LIMIT_GB + 3, max_footprint_gb=LIMIT_GB + 2) as gua
     from mlx_lm import load
     model, tok = load(model_dir)
     eos = set(tok.eos_token_ids) if getattr(tok, "eos_token_ids", None) else {tok.eos_token_id}
-    df = pd.read_parquet(os.path.expanduser("~/Documents/AI/datasets/gsm8k/test-00000-of-00001.parquet")).head(N)
+    df = pd.read_parquet(os.path.expanduser("~/datasets/gsm8k/test-00000-of-00001.parquet")).head(N)
     probs = [(q, a.split("####")[-1].strip().replace(",", "")) for q, a in zip(df.question, df.answer)]
     assert len(probs) == N > 0
     hidden = (model.language_model if hasattr(model, "language_model") else model).args.hidden_size

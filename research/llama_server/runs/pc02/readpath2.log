@@ -1,0 +1,46 @@
+start 2026-12-09 02:17:35, swap used 176 MiB, RAM available 6421 MiB
+model <pc>/Sabrent/AI Staging/Qwen4-35B-A3B/UD-Q4_K_XL-mtp1207/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf on nvme0n1 (Sabrent)
+lock0on: up in 22 s, read 23574 MiB, , env LLAMA_MOE_CACHE_WILLNEED=1, , mlocked 9 MiB, vram 7597 MiB, RAM available 27068 MiB, swap 175 MiB
+lock0on k=1 rep=0: agg 40.8 tok/s, per request median 48.3 min 48.3, wall 12.54 s, errors 0
+lock0on k=1 rep=1: agg 50.8 tok/s, per request median 51.5 min 51.5, wall 10.08 s, errors 0
+lock0on k=2 rep=0: agg 42.1 tok/s, per request median 42.0 min 21.3, wall 24.35 s, errors 0
+lock0on k=2 rep=1: agg 59.9 tok/s, per request median 47.5 min 30.5, wall 17.08 s, errors 0
+lock0on k=4 rep=0: agg 57.2 tok/s, per request median 15.6 min 15.3, wall 35.78 s, errors 0
+lock0on k=4 rep=1: agg 55.9 tok/s, per request median 15.6 min 15.1, wall 36.61 s, errors 0
+lock0on: busy doc60k took 144 s, exit 0, read 2462 MiB from the SSD
+lock0on: edit + code after it took 18 s, exit 0, read 63 MiB from the SSD
+lock0on: server unit memory 26185 MiB; before pressure lowest RAM available 24706 MiB, highest VRAM 7809 MiB
+lock0on: pressure: hog holds 21421 MiB, RAM available 4123 MiB, mlocked 9 MiB, swap 196 MiB
+lock0on: pressure code + edit took 215 s, exit 0, read 170939 MiB from the SSD
+lock0on: pressure new4k took 110 s, exit 0, read 97983 MiB from the SSD
+lock0on: swap 201 MiB at the end
+lock11off: up in 43 s, read 23574 MiB, expert lock: {"locked_bytes": 11841622016, "pairs": 5658, "seconds": 18.8}, env LLAMA_MOE_CACHE_WILLNEED=0, , mlocked 10990 MiB, vram 7597 MiB, RAM available 16552 MiB, swap 198 MiB
+lock11off k=1 rep=0: agg 44.7 tok/s, per request median 52.8 min 52.8, wall 11.45 s, errors 0
+lock11off k=1 rep=1: agg 55.9 tok/s, per request median 56.7 min 56.7, wall 9.15 s, errors 0
+lock11off k=2 rep=0: agg 44.2 tok/s, per request median 43.5 min 22.4, wall 23.16 s, errors 0
+lock11off k=2 rep=1: agg 63.9 tok/s, per request median 49.2 min 32.5, wall 16.03 s, errors 0
+lock11off k=4 rep=0: agg 59.9 tok/s, per request median 17.3 min 16.0, wall 34.2 s, errors 0
+lock11off k=4 rep=1: agg 62.0 tok/s, per request median 17.3 min 16.8, wall 33.05 s, errors 0
+lock11off: busy doc60k took 157 s, exit 0, read 4011 MiB from the SSD
+lock11off: edit + code after it took 17 s, exit 0, read 38 MiB from the SSD
+lock11off: server unit memory 26158 MiB; before pressure lowest RAM available 13906 MiB, highest VRAM 7809 MiB
+lock11off: pressure: hog holds 10397 MiB, RAM available 4123 MiB, mlocked 10975 MiB, swap 194 MiB
+lock11off: pressure code + edit took 43 s, exit 0, read 16824 MiB from the SSD
+lock11off: pressure new4k took 65 s, exit 0, read 35187 MiB from the SSD
+lock11off: swap 196 MiB at the end
+lock11on: up in 41 s, read 23574 MiB, expert lock: {"locked_bytes": 11841622016, "pairs": 5658, "seconds": 18.6}, env LLAMA_MOE_CACHE_WILLNEED=1, , mlocked 10993 MiB, vram 7597 MiB, RAM available 16482 MiB, swap 192 MiB
+lock11on k=1 rep=0: agg 41.2 tok/s, per request median 47.9 min 47.9, wall 12.42 s, errors 0
+lock11on k=1 rep=1: agg 50.3 tok/s, per request median 51.0 min 51.0, wall 10.17 s, errors 0
+lock11on k=2 rep=0: agg 42.1 tok/s, per request median 42.1 min 21.3, wall 24.33 s, errors 0
+lock11on k=2 rep=1: agg 60.0 tok/s, per request median 47.5 min 30.6, wall 17.06 s, errors 0
+lock11on k=4 rep=0: agg 53.7 tok/s, per request median 15.4 min 14.2, wall 38.13 s, errors 0
+lock11on k=4 rep=1: agg 57.3 tok/s, per request median 16.2 min 14.8, wall 35.72 s, errors 0
+lock11on: busy doc60k took 145 s, exit 0, read 2776 MiB from the SSD
+lock11on: edit + code after it took 18 s, exit 0, read 48 MiB from the SSD
+lock11on: server unit memory 26090 MiB; before pressure lowest RAM available 13835 MiB, highest VRAM 7809 MiB
+lock11on: pressure: hog holds 10279 MiB, RAM available 4331 MiB, mlocked 10696 MiB, swap 201 MiB
+lock11on: pressure code + edit took 44 s, exit 0, read 16863 MiB from the SSD
+lock11on: pressure new4k took 66 s, exit 0, read 33809 MiB from the SSD
+lock11on: swap 208 MiB at the end
+restore: starting fast ... mode: fast (active), health: {"status":"ok"} RAM available 6049 MiB swap used 205 MiB VRAM 7527 MiB 
+done 2026-12-09 02:46:09

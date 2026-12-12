@@ -44,7 +44,7 @@ def text_sets():
     assert len(test_docs) >= 5, test_docs
     test_a = "\n\n".join(open(p).read() for p in test_docs)
     import pandas as pd
-    wt = pd.read_parquet(os.path.expanduser("~/Documents/AI/datasets/wikitext-2/test-00000-of-00001.parquet"))
+    wt = pd.read_parquet(os.path.expanduser("~/datasets/wikitext-2/test-00000-of-00001.parquet"))
     test_b = "".join(wt.text)
     return {"TEST-A": test_a, "TEST-B": test_b}
 

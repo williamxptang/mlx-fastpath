@@ -46,7 +46,7 @@ def docs():
 def wikitext(split):
     import pandas as pd
     return "".join(pd.read_parquet(os.path.expanduser(
-        f"~/Documents/AI/datasets/wikitext-2/{split}-00000-of-00001.parquet")).text)
+        f"~/datasets/wikitext-2/{split}-00000-of-00001.parquet")).text)
 
 
 def pieces(tok, text, n):

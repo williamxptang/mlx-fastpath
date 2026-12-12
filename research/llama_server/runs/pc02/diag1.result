@@ -1,0 +1,32 @@
+start 2026-12-09 03:01:56, swap used 197 MiB, RAM available 6135 MiB
+model <pc>/Sabrent/AI Staging/Qwen4-35B-A3B/UD-Q4_K_XL-mtp1207/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf on nvme0n1 (Sabrent)
+lock0: up in 23 s, read 23574 MiB, , mlocked 8 MiB, vram 7597 MiB, RAM available 27553 MiB, swap 197 MiB
+lock0 k=1 rep=0: agg 43.3 tok/s, per request median 51.9 min 51.9, wall 11.83 s, errors 0
+lock0 k=1 rep=1: agg 56.1 tok/s, per request median 56.9 min 56.9, wall 9.13 s, errors 0
+lock0 k=2 rep=0: agg 44.2 tok/s, per request median 43.4 min 22.4, wall 23.15 s, errors 0
+lock0 k=2 rep=1: agg 63.9 tok/s, per request median 49.1 min 32.5, wall 16.02 s, errors 0
+lock0 k=4 rep=0: agg 63.9 tok/s, per request median 17.5 min 17.2, wall 32.05 s, errors 0
+lock0 k=4 rep=1: agg 61.3 tok/s, per request median 17.3 min 15.6, wall 33.43 s, errors 0
+lock0: busy doc60k took 142 s, exit 0, read 2616 MiB from the SSD
+lock0: edit + code after it took 19 s, exit 0, read 41 MiB from the SSD
+lock0: server unit memory 26083 MiB; before pressure lowest RAM available 25062 MiB, highest VRAM 7809 MiB
+lock0: pressure: hog holds 21549 MiB, RAM available 4037 MiB, mlocked 8 MiB, swap 203 MiB
+lock0: pressure code + edit took 245 s, exit 0, read 199260 MiB from the SSD
+lock0: pressure new4k took 114 s, exit 0, read 99431 MiB from the SSD
+lock0: swap 206 MiB at the end
+lock11: up in 43 s, read 23575 MiB, expert lock: {"locked_bytes": 11841622016, "pairs": 5658, "seconds": 18.8}, mlocked 10993 MiB, vram 7597 MiB, RAM available 16504 MiB, swap 205 MiB
+lock11 k=1 rep=0: agg 45.0 tok/s, per request median 53.1 min 53.1, wall 11.38 s, errors 0
+lock11 k=1 rep=1: agg 55.8 tok/s, per request median 56.7 min 56.7, wall 9.17 s, errors 0
+lock11 k=2 rep=0: agg 44.4 tok/s, per request median 43.4 min 22.5, wall 23.08 s, errors 0
+lock11 k=2 rep=1: agg 63.8 tok/s, per request median 49.2 min 32.5, wall 16.04 s, errors 0
+lock11 k=4 rep=0: agg 61.0 tok/s, per request median 17.4 min 16.3, wall 33.58 s, errors 0
+lock11 k=4 rep=1: agg 62.5 tok/s, per request median 17.4 min 15.9, wall 32.77 s, errors 0
+lock11: busy doc60k took 154 s, exit 0, read 11042 MiB from the SSD
+lock11: edit + code after it took 18 s, exit 0, read 1590 MiB from the SSD
+lock11: server unit memory 26100 MiB; before pressure lowest RAM available 14048 MiB, highest VRAM 7809 MiB
+lock11: pressure: hog holds 10696 MiB, RAM available 4080 MiB, mlocked 10718 MiB, swap 204 MiB
+lock11: pressure code + edit took 48 s, exit 0, read 21181 MiB from the SSD
+lock11: pressure new4k took 64 s, exit 0, read 44002 MiB from the SSD
+lock11: swap 206 MiB at the end
+restore: starting fast ... mode: fast (active), health: {"status":"ok"} RAM available 6107 MiB swap used 205 MiB VRAM 7527 MiB 
+done 2026-12-09 03:22:51

@@ -1,0 +1,10 @@
+start 2026-12-08 11:59:52, swap used 1100 MiB, RAM available 3939 MiB
+lean-np2: up, vram 7425 MiB, RAM available 27141 MiB, swap 1102 MiB
+lean-np2: SURVIVED the busy 60k probe; doc60k 61701 tokens 139.476 s; others - ; after edit 61.6, code 53.7
+lean-np2: lowest RAM available 24013 MiB, highest VRAM 7621 MiB, swap 1102 MiB
+lean-np3: DID NOT START: fp-bench.service: Main process exited, code=exited, status=1/FAILURE fp-bench.service: Failed with result 'exit-code'. 
+lean-np3: retry with MoE cache 1200 MiB
+lean-np3-mc1200: DID NOT START: fp-bench.service: Main process exited, code=exited, status=1/FAILURE fp-bench.service: Failed with result 'exit-code'. 
+STOP file: run ended
+restore: starting fast ... mode: fast (active), health: {"status":"ok"} RAM available 5701 MiB swap used 1104 MiB VRAM 7469 MiB 
+done 2026-12-08 12:05:06

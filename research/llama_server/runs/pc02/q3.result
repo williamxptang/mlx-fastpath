@@ -1,0 +1,8 @@
+q3: DID NOT START
+ppl f16: chunk PPL ln(PPL(Q)/PPL(base)) KL Divergence Δp RMS Same top p|Mean PPL(Q)/PPL(base) : 0.973720 ± 0.004176|Mean KLD: 0.036982 ± 0.001451|99.0% KLD: 0.548319|RMS Δp : 5.956 ± 0.222 %|Same top p: 94.909 ± 0.243 %
+ppl q8_0: chunk PPL ln(PPL(Q)/PPL(base)) KL Divergence Δp RMS Same top p|Mean PPL(Q)/PPL(base) : 0.974105 ± 0.004132|Mean KLD: 0.036490 ± 0.001369|99.0% KLD: 0.496396|RMS Δp : 5.871 ± 0.206 %|Same top p: 94.726 ± 0.247 %
+done
+q3 mc2400: up, vram 7575 MiB
+q3 rss 21812384 KB
+q3 humaneval: 78 / 82 pass
+done

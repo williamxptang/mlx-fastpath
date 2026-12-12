@@ -1,0 +1,37 @@
+start 2026-12-09 01:59:21, swap used 102 MiB, RAM available 29477 MiB
+Failed to stop qwen4-server.service: Unit qwen4-server.service not loaded.
+model <pc>/Sabrent/AI Staging/Qwen4-35B-A3B/UD-Q4_K_XL-mtp1207/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf on nvme0n1 (Sabrent)
+lock0off: up in 21 s, read 23574 MiB, , env LLAMA_MOE_CACHE_WILLNEED=0, , mlocked 8 MiB, vram 7597 MiB, RAM available 28765 MiB, swap 102 MiB
+lock0off k=1 rep=0: agg 46.2 tok/s, per request median 54.6 min 54.6, wall 11.08 s, errors 0
+lock0off k=1 rep=1: agg 58.2 tok/s, per request median 59.0 min 59.0, wall 8.8 s, errors 0
+lock0off k=2 rep=0: agg 46.2 tok/s, per request median 45.3 min 23.4, wall 22.18 s, errors 0
+lock0off k=2 rep=1: agg 66.6 tok/s, per request median 51.5 min 33.9, wall 15.38 s, errors 0
+lock0off k=4 rep=0: agg 65.9 tok/s, per request median 18.0 min 17.7, wall 31.06 s, errors 0
+lock0off k=4 rep=1: agg 64.7 tok/s, per request median 18.0 min 16.5, wall 31.67 s, errors 0
+lock0off: busy doc60k took 146 s, exit 0, read 2696 MiB from the SSD
+lock0off: edit + code after it took 17 s, exit 0, read 102 MiB from the SSD
+lock0off: server unit memory 26147 MiB; before pressure lowest RAM available 26348 MiB, highest VRAM 7809 MiB
+lock0off: pressure: hog holds 22755 MiB, RAM available 4232 MiB, mlocked 9 MiB, swap 112 MiB
+lock0off: pressure code + edit took 226 s, exit 0, read 189794 MiB from the SSD
+lock0off: pressure new4k took 106 s, exit 0, read 98914 MiB from the SSD
+lock0off: swap 136 MiB at the end
+lock0on: up in 22 s, read 23575 MiB, , env LLAMA_MOE_CACHE_WILLNEED=1, , mlocked 9 MiB, vram 7597 MiB, RAM available 28967 MiB, swap 126 MiB
+lock0on k=1 rep=0: agg 40.9 tok/s, per request median 47.7 min 47.7, wall 12.53 s, errors 0
+lock0on k=1 rep=1: agg 50.7 tok/s, per request median 51.4 min 51.4, wall 10.11 s, errors 0
+lock0on k=2 rep=0: agg 42.3 tok/s, per request median 42.1 min 21.4, wall 24.23 s, errors 0
+lock0on k=2 rep=1: agg 59.6 tok/s, per request median 47.2 min 30.3, wall 17.19 s, errors 0
+lock0on k=4 rep=0: agg 57.3 tok/s, per request median 15.6 min 15.4, wall 35.74 s, errors 0
+lock0on k=4 rep=1: agg 56.0 tok/s, per request median 15.6 min 15.1, wall 36.56 s, errors 0
+lock0on: busy doc60k took 147 s, exit 0, read 2478 MiB from the SSD
+lock0on: edit + code after it took 19 s, exit 0, read 49 MiB from the SSD
+lock0on: server unit memory 26173 MiB; before pressure lowest RAM available 24347 MiB, highest VRAM 7809 MiB
+lock0on: pressure: hog holds 21192 MiB, RAM available 4310 MiB, mlocked 9 MiB, swap 181 MiB
+Failed to stop fp-lock.service: Unit fp-lock.service not loaded.
+lock0on: pressure code + edit took 24 s, exit 1, read 19857 MiB from the SSD
+lock0on: pressure new4k took 0 s, exit 1, read 0 MiB from the SSD
+lock0on: KILL SWITCH: swap grew to 201 MiB
+lock0on: DIED under pressure
+lock0on: swap 186 MiB at the end
+lock0on: kill switch fired: run ended
+restore: starting fast ... qwen4-server stopped while starting: 0.00.213.307 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg) 0.00.219.430 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655) 0.00.223.564 I srv    load_model: loading model '<pc>/Sabrent/AI Staging/Qwen4-35B-A3B/UD-Q4_K_XL-mtp1207/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf' 0.00.988.718 W common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort Stopping qwen4-server.service - [systemd-run] /opt/llama/qwen4-fast.sh... 
+done 2026-12-09 02:17:35

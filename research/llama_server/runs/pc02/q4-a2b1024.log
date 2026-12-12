@@ -1,0 +1,139 @@
+Running as unit: fp-bench.service; invocation ID: 39b05476659f494fa27b5f3b4367f825
+build up after 46s
+q4-a2b1024-base: model <pc>/EVO/AI Staging/Qwen4-35B-A3B/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 3.10 chars/token
+q4-a2b1024-base new4k r0: prompt 4301 reused 0 (0.0) ttft 14.573s
+q4-a2b1024-base new4k r1: prompt 4301 reused 0 (0.0) ttft 11.383s
+q4-a2b1024-base new4k r2: prompt 4301 reused 13 (0.003) ttft 8.931s
+q4-a2b1024-base new4k r3: prompt 4301 reused 13 (0.003) ttft 9.271s
+q4-a2b1024-base new4k r4: prompt 4301 reused 13 (0.003) ttft 10.494s
+q4-a2b1024-base new4k r5: prompt 4301 reused 13 (0.003) ttft 10.118s
+q4-a2b1024-base doc4k r0: prompt 4287 reused 13 (0.003) ttft 9.685s
+q4-a2b1024-base doc4k r1: prompt 4287 reused 3263 (0.7611) ttft 2.028s
+q4-a2b1024-base doc4k r2: prompt 4287 reused 3263 (0.7611) ttft 1.828s
+q4-a2b1024-base doc4k r3: prompt 4285 reused 3263 (0.7615) ttft 1.909s
+q4-a2b1024-base doc4k r4: prompt 4287 reused 3263 (0.7611) ttft 1.772s
+q4-a2b1024-base doc4k r5: prompt 4287 reused 3263 (0.7611) ttft 2.002s
+q4-a2b1024-base doc16k r0: prompt 15994 reused 3263 (0.204) ttft 25.518s
+q4-a2b1024-base doc16k r1: prompt 15994 reused 14970 (0.936) ttft 1.936s
+q4-a2b1024-base doc16k r2: prompt 15994 reused 14970 (0.936) ttft 1.884s
+q4-a2b1024-base doc16k r3: prompt 15992 reused 14970 (0.9361) ttft 1.909s
+q4-a2b1024-base doc16k r4: prompt 15994 reused 14970 (0.936) ttft 1.908s
+q4-a2b1024-base doc16k r5: prompt 15994 reused 14970 (0.936) ttft 2.105s
+q4-a2b1024-base sys r0: prompt 2186 reused 13 (0.0059) ttft 6.206s
+q4-a2b1024-base sys r1: prompt 2211 reused 1642 (0.7427) ttft 1.666s
+q4-a2b1024-base sys r2: prompt 2150 reused 1642 (0.7637) ttft 1.618s
+q4-a2b1024-base sys r3: prompt 2256 reused 1642 (0.7278) ttft 1.711s
+q4-a2b1024-base sys r4: prompt 2235 reused 1642 (0.7347) ttft 1.65s
+q4-a2b1024-base sys r5: prompt 2145 reused 1642 (0.7655) ttft 1.592s
+q4-a2b1024-base agent r0: prompt 9767 reused 0 (0.0) ttft 17.936s
+q4-a2b1024-base agent r1: prompt 11459 reused 9763 (0.852) ttft 3.9s
+q4-a2b1024-base agent r2: prompt 13200 reused 11455 (0.8678) ttft 3.64s
+q4-a2b1024-base agent r3: prompt 14810 reused 13215 (0.8923) ttft 4.035s
+q4-a2b1024-base agent r4: prompt 16314 reused 14825 (0.9087) ttft 3.466s
+q4-a2b1024-base agent r5: prompt 17765 reused 16329 (0.9192) ttft 3.501s
+q4-a2b1024-base agent-replay r0: prompt 9767 reused 9763 (0.9996) ttft 0.219s
+q4-a2b1024-base agent-replay r1: prompt 11613 reused 9763 (0.8407) ttft 3.941s
+q4-a2b1024-base agent-replay r2: prompt 13382 reused 9763 (0.7296) ttft 6.844s
+q4-a2b1024-base agent-replay r3: prompt 15019 reused 9763 (0.65) ttft 10.126s
+q4-a2b1024-base agent-replay r4: prompt 16472 reused 9763 (0.5927) ttft 11.818s
+q4-a2b1024-base agent-replay r5: prompt 17947 reused 14787 (0.8239) ttft 6.184s
+q4-a2b1024-base nar-replay r0: prompt 10739 reused 13 (0.0012) ttft 20.148s
+q4-a2b1024-base nar-replay r1: prompt 10770 reused 73 (0.0068) ttft 22.778s
+q4-a2b1024-base nar-replay r2: prompt 12587 reused 73 (0.0058) ttft 24.15s
+q4-a2b1024-base nar-replay r3: prompt 13304 reused 73 (0.0055) ttft 23.22s
+q4-a2b1024-base nar-replay r4: prompt 13561 reused 73 (0.0054) ttft 28.553s
+q4-a2b1024-base nar-replay r5: prompt 14148 reused 73 (0.0052) ttft 24.826s
+q4-a2b1024-base vram 7831 MiB
+Running as unit: fp-bench.service; invocation ID: 5fc68616fd1740608e3ab6d1efe33373
+build-fp up after 15s
+q4-a2b1024-e2048: model <pc>/EVO/AI Staging/Qwen4-35B-A3B/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 3.10 chars/token
+q4-a2b1024-e2048 new4k r0: prompt 4305 reused 0 (0.0) ttft 9.141s
+q4-a2b1024-e2048 new4k r1: prompt 4305 reused 0 (0.0) ttft 8.128s
+q4-a2b1024-e2048 new4k r2: prompt 4305 reused 13 (0.003) ttft 8.337s
+q4-a2b1024-e2048 new4k r3: prompt 4305 reused 13 (0.003) ttft 11.84s
+q4-a2b1024-e2048 new4k r4: prompt 4305 reused 13 (0.003) ttft 9.58s
+q4-a2b1024-e2048 new4k r5: prompt 4305 reused 13 (0.003) ttft 14.97s
+q4-a2b1024-e2048 doc4k r0: prompt 4291 reused 13 (0.003) ttft 9.085s
+q4-a2b1024-e2048 doc4k r1: prompt 4291 reused 3267 (0.7614) ttft 2.633s
+q4-a2b1024-e2048 doc4k r2: prompt 4291 reused 4273 (0.9958) ttft 0.637s
+q4-a2b1024-e2048 doc4k r3: prompt 4289 reused 4273 (0.9963) ttft 0.72s
+q4-a2b1024-e2048 doc4k r4: prompt 4291 reused 4273 (0.9958) ttft 0.534s
+q4-a2b1024-e2048 doc4k r5: prompt 4291 reused 4273 (0.9958) ttft 0.471s
+q4-a2b1024-e2048 doc16k r0: prompt 15998 reused 3267 (0.2042) ttft 32.077s
+q4-a2b1024-e2048 doc16k r1: prompt 15998 reused 14974 (0.936) ttft 2.728s
+q4-a2b1024-e2048 doc16k r2: prompt 15998 reused 15980 (0.9989) ttft 0.684s
+q4-a2b1024-e2048 doc16k r3: prompt 15996 reused 15980 (0.999) ttft 0.597s
+q4-a2b1024-e2048 doc16k r4: prompt 15998 reused 15980 (0.9989) ttft 0.579s
+q4-a2b1024-e2048 doc16k r5: prompt 15998 reused 15980 (0.9989) ttft 0.519s
+q4-a2b1024-e2048 sys r0: prompt 2190 reused 13 (0.0059) ttft 12.242s
+q4-a2b1024-e2048 sys r1: prompt 2215 reused 1646 (0.7431) ttft 4.192s
+q4-a2b1024-e2048 sys r2: prompt 2154 reused 1646 (0.7642) ttft 3.582s
+q4-a2b1024-e2048 sys r3: prompt 2260 reused 1646 (0.7283) ttft 2.518s
+q4-a2b1024-e2048 sys r4: prompt 2239 reused 1646 (0.7351) ttft 2.507s
+q4-a2b1024-e2048 sys r5: prompt 2149 reused 1646 (0.7659) ttft 2.975s
+q4-a2b1024-e2048 agent r0: prompt 9771 reused 0 (0.0) ttft 46.998s
+q4-a2b1024-e2048 agent r1: prompt 11463 reused 9767 (0.852) ttft 5.798s
+q4-a2b1024-e2048 agent r2: prompt 13204 reused 11459 (0.8678) ttft 4.061s
+q4-a2b1024-e2048 agent r3: prompt 14814 reused 13219 (0.8923) ttft 4.457s
+q4-a2b1024-e2048 agent r4: prompt 16318 reused 14829 (0.9088) ttft 6.147s
+q4-a2b1024-e2048 agent r5: prompt 17769 reused 16333 (0.9192) ttft 17.956s
+q4-a2b1024-e2048 agent-replay r0: prompt 9771 reused 9767 (0.9996) ttft 0.391s
+q4-a2b1024-e2048 agent-replay r1: prompt 11617 reused 9767 (0.8408) ttft 16.962s
+q4-a2b1024-e2048 agent-replay r2: prompt 13386 reused 9767 (0.7296) ttft 15.544s
+q4-a2b1024-e2048 agent-replay r3: prompt 15023 reused 9767 (0.6501) ttft 22.983s
+q4-a2b1024-e2048 agent-replay r4: prompt 16476 reused 11462 (0.6957) ttft 12.844s
+q4-a2b1024-e2048 agent-replay r5: prompt 17951 reused 14791 (0.824) ttft 7.633s
+q4-a2b1024-e2048 nar-replay r0: prompt 10743 reused 13 (0.0012) ttft 23.998s
+q4-a2b1024-e2048 nar-replay r1: prompt 10774 reused 2125 (0.1972) ttft 24.741s
+q4-a2b1024-e2048 nar-replay r2: prompt 12591 reused 3878 (0.308) ttft 24.955s
+q4-a2b1024-e2048 nar-replay r3: prompt 13308 reused 5926 (0.4453) ttft 22.138s
+q4-a2b1024-e2048 nar-replay r4: prompt 13565 reused 3878 (0.2859) ttft 27.634s
+q4-a2b1024-e2048 nar-replay r5: prompt 14152 reused 3878 (0.274) ttft 31.889s
+q4-a2b1024-e2048 vram 7825 MiB
+Running as unit: fp-bench.service; invocation ID: 9765481da49f495380ba45caa3d97eac
+build-fp up after 34s
+q4-a2b1024-e1024: model <pc>/EVO/AI Staging/Qwen4-35B-A3B/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 3.10 chars/token
+q4-a2b1024-e1024 new4k r0: prompt 4305 reused 0 (0.0) ttft 28.747s
+q4-a2b1024-e1024 new4k r1: prompt 4305 reused 0 (0.0) ttft 30.405s
+q4-a2b1024-e1024 new4k r2: prompt 4305 reused 13 (0.003) ttft 11.64s
+q4-a2b1024-e1024 new4k r3: prompt 4305 reused 13 (0.003) ttft 9.055s
+q4-a2b1024-e1024 new4k r4: prompt 4305 reused 13 (0.003) ttft 8.28s
+q4-a2b1024-e1024 new4k r5: prompt 4305 reused 13 (0.003) ttft 8.404s
+q4-a2b1024-e1024 doc4k r0: prompt 4291 reused 13 (0.003) ttft 8.931s
+q4-a2b1024-e1024 doc4k r1: prompt 4291 reused 3267 (0.7614) ttft 2.316s
+q4-a2b1024-e1024 doc4k r2: prompt 4291 reused 4273 (0.9958) ttft 0.804s
+q4-a2b1024-e1024 doc4k r3: prompt 4289 reused 4273 (0.9963) ttft 0.601s
+q4-a2b1024-e1024 doc4k r4: prompt 4291 reused 4273 (0.9958) ttft 0.5s
+q4-a2b1024-e1024 doc4k r5: prompt 4291 reused 4273 (0.9958) ttft 0.462s
+q4-a2b1024-e1024 doc16k r0: prompt 15998 reused 3267 (0.2042) ttft 27.572s
+q4-a2b1024-e1024 doc16k r1: prompt 15998 reused 14974 (0.936) ttft 2.551s
+q4-a2b1024-e1024 doc16k r2: prompt 15998 reused 15980 (0.9989) ttft 0.677s
+q4-a2b1024-e1024 doc16k r3: prompt 15996 reused 15980 (0.999) ttft 0.554s
+q4-a2b1024-e1024 doc16k r4: prompt 15998 reused 15980 (0.9989) ttft 0.503s
+q4-a2b1024-e1024 doc16k r5: prompt 15998 reused 15980 (0.9989) ttft 0.499s
+q4-a2b1024-e1024 sys r0: prompt 2190 reused 13 (0.0059) ttft 7.636s
+q4-a2b1024-e1024 sys r1: prompt 2215 reused 1646 (0.7431) ttft 1.867s
+q4-a2b1024-e1024 sys r2: prompt 2154 reused 1646 (0.7642) ttft 1.739s
+q4-a2b1024-e1024 sys r3: prompt 2260 reused 1646 (0.7283) ttft 1.883s
+q4-a2b1024-e1024 sys r4: prompt 2239 reused 1646 (0.7351) ttft 1.842s
+q4-a2b1024-e1024 sys r5: prompt 2149 reused 1646 (0.7659) ttft 1.759s
+q4-a2b1024-e1024 agent r0: prompt 9771 reused 0 (0.0) ttft 22.748s
+q4-a2b1024-e1024 agent r1: prompt 11463 reused 9767 (0.852) ttft 6.175s
+q4-a2b1024-e1024 agent r2: prompt 13204 reused 11459 (0.8678) ttft 5.107s
+q4-a2b1024-e1024 agent r3: prompt 14814 reused 13219 (0.8923) ttft 14.477s
+q4-a2b1024-e1024 agent r4: prompt 16318 reused 14829 (0.9088) ttft 10.798s
+q4-a2b1024-e1024 agent r5: prompt 17769 reused 16333 (0.9192) ttft 8.933s
+q4-a2b1024-e1024 agent-replay r0: prompt 9771 reused 9767 (0.9996) ttft 0.361s
+q4-a2b1024-e1024 agent-replay r1: prompt 11617 reused 9767 (0.8408) ttft 8.293s
+q4-a2b1024-e1024 agent-replay r2: prompt 13386 reused 9767 (0.7296) ttft 9.278s
+q4-a2b1024-e1024 agent-replay r3: prompt 15023 reused 10791 (0.7183) ttft 12.693s
+q4-a2b1024-e1024 agent-replay r4: prompt 16476 reused 12486 (0.7578) ttft 12.82s
+q4-a2b1024-e1024 agent-replay r5: prompt 17951 reused 14791 (0.824) ttft 15.579s
+q4-a2b1024-e1024 nar-replay r0: prompt 10743 reused 13 (0.0012) ttft 41.972s
+q4-a2b1024-e1024 nar-replay r1: prompt 10774 reused 3149 (0.2923) ttft 34.178s
+q4-a2b1024-e1024 nar-replay r2: prompt 12591 reused 3878 (0.308) ttft 29.832s
+q4-a2b1024-e1024 nar-replay r3: prompt 13308 reused 5926 (0.4453) ttft 22.53s
+q4-a2b1024-e1024 nar-replay r4: prompt 13565 reused 3878 (0.2859) ttft 24.806s
+q4-a2b1024-e1024 nar-replay r5: prompt 14152 reused 3878 (0.274) ttft 25.152s
+q4-a2b1024-e1024 vram 7823 MiB
+done

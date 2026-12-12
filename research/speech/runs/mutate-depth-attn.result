@@ -1,0 +1,11 @@
+start 2026-12-09 23:41:27, ggml d5bf3ae, breeze 8d3db28
+unmutated: test rc=0
+no cache write: test rc=1 caught
+q at the next position: test rc=1 caught
+this step's v read from the k slot: test rc=1 caught
+wrong kv group: test rc=1 caught
+own position left out: test rc=1 caught
+branch ignored: test rc=1 caught
+frequency factors ignored: test rc=1 caught
+no attention scale: test rc=1 caught
+restored: test rc=0; ggml file equals the commit: yes

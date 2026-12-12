@@ -1,0 +1,8 @@
+# ssdread.py on PC-02, 2026-12-09, model file shard 1 on the Sabrent Rocket 1 TB NVMe (Phison E12, PCIe 3.0 x4), 6 s per line
+chunk 2048 KiB x 1 threads: 2221 MiB/s
+chunk 2048 KiB x 4 threads: 2986 MiB/s
+chunk 2048 KiB x 16 threads: 2977 MiB/s
+chunk 4 KiB x 1 threads: 44 MiB/s
+chunk 4 KiB x 12 threads: 426 MiB/s
+chunk 4 KiB x 64 threads: 554 MiB/s
+chunk 128 KiB x 12 threads: 2382 MiB/s

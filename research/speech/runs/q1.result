@@ -1,0 +1,5 @@
+start 2026-12-09 22:49:03, binary <pc>/EVO/llama.cpp/speech/Breeze-TTS-2.cpp-fp/build-fp/breeze-cli (2026-12-09 22:28:23), commit 091c484 + 0 changed files
+base: 30 samples, 0 failed
+attn: 30 samples, 0 failed
+round trip: 60 transcribed; verdict: {"attn":{"cer":0.0105,"runs":{"0":0.0103,"1":0.0136,"2":0.0076},"samples":30,"limit":0.0487,"passes":true},"base":{"cer":0.0199,"runs":{"0":0.0087,"1":0.0136,"2":0.0375},"samples":30,"limit":0.0487,"passes":true}}
+done 2026-12-09 22:59:17

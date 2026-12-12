@@ -1,0 +1,29 @@
+# Live check of mode lite on PC-02, 2026-12-09, as printed (one ssh command: qwen4-mode lean, qwen4-mode medium,
+# qwen4-mode lite, the unit journal's "expert lock:" line since the switch, /proc/meminfo Mlocked, the unit's script,
+# one 200-token chat completion at temperature 0 timed by the server), then qwen4-mode fast.
+== qwen4-mode lean:
+# usage: qwen4-mode fast | lite | status
+#   fast: pinned experts, 3 slots, fastest, ~3 GB RAM free (/opt/llama/qwen4-fast.sh)
+#   lite: 4 slots, ~15-17 GiB RAM free; experts stay in RAM while it is free and are re-read from the SSD only when
+#         another program needs the RAM; the most used 11 GiB are locked and never leave (/opt/llama/qwen4-lite.sh)
+exit 2
+== qwen4-mode medium:
+exit 2
+== qwen4-mode lite:
+starting lite ...
+mode: lite (active), health: {"status":"ok"}
+RAM available 18024 MiB
+swap used 110 MiB
+VRAM 7597 MiB
+switch took 43 s
+expert lock: {"locked_bytes": 11841622016, "pairs": 5658, "seconds": 14.4}
+Mlocked:        11122028 kB
+/opt/llama/qwen4-lite.sh
+/opt/llama/qwen4-lite.sh
+answer: length 200 tokens, 52.3 tok/s
+== qwen4-mode fast:
+mode: fast (active), health: {"status":"ok"}
+RAM available 7447 MiB
+swap used 110 MiB
+VRAM 7527 MiB
+Mlocked:            8932 kB

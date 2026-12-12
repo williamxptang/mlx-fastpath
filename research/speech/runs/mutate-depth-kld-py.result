@@ -1,0 +1,12 @@
+start 2026-12-10 01:26:04, commit a76ce01
+unmutated: rc=0
+KL taken the other way: rc=1 caught
+noise never makes it unresolved: rc=1 caught
+99th percentile not checked: rc=1 caught
+top token not checked: rc=1 caught
+top token compared with itself: rc=1 caught
+an extra candidate frame accepted: rc=1 caught
+a tenth becomes a fifth: rc=1 caught
+breakdown: per-step sums, not means: rc=1 caught
+breakdown: a shorter candidate accepted: rc=1 caught
+restored: rc=0; files equal the commit: yes

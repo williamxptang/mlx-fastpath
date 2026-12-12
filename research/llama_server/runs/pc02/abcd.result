@@ -1,0 +1,36 @@
+start 2026-12-08 10:12:41, swap used 1102 MiB
+A: llama-server UD-Q4_K_XL --host 0.0.0.0 --port 8081 -ngl 99 --cpu-moe -np 2 -fa on --lazy-mode on -ot per_layer_token_embd=CPU --jinja -t 12  -c 131072 --load-mode mmap --moe-cache-mib 1300
+A: up, vram 7597 MiB, swap used 1102 MiB, mem available 27208 MiB
+A: 46 / 51
+A: swap used 1102 MiB, mem available 18676 MiB, vram 7715 MiB
+B: llama-server.before-ngramfix UD-Q4_K_XL --host 0.0.0.0 --port 8081 -ngl 99 --cpu-moe -np 2 -fa on --lazy-mode on -ot per_layer_token_embd=CPU --jinja -t 12 -b 2048 -ub 1024 --checkpoint-junction-min 512 --checkpoint-every 2048 -ctk q8_0 -ctv q8_0 --moe-cache-cpu-share 0.9 -c 131072 --load-mode mmap --cache-ram 2048 --spec-type ngram-map-k --moe-cache-mib 2700
+B: up, vram 7651 MiB, swap used 1102 MiB, mem available 27298 MiB
+B: swap used 1104 MiB, mem available 27430 MiB, vram 7837 MiB
+C: llama-server UD-Q4_K_XL-mtp1207 --host 0.0.0.0 --port 8081 -ngl 99 --cpu-moe -np 2 -fa on --lazy-mode on -ot per_layer_token_embd=CPU --jinja -t 12 -b 2048 -ub 1024 --checkpoint-junction-min 512 --checkpoint-every 2048 -ctk q8_0 -ctv q8_0 --moe-cache-cpu-share 0.9 -c 131072 --load-mode mmap --cache-ram 2048 --spec-type draft-mtp,ngram-map-k -ctkd q8_0 -ctvd q8_0 --spec-draft-n-max 2 --moe-cache-mib 1500
+C: up, vram 7425 MiB, swap used 1105 MiB, mem available 27172 MiB
+C: 46 / 51
+C: swap used 1105 MiB, mem available 24066 MiB, vram 7623 MiB
+D: llama-server UD-Q4_K_XL-mtp1207 --host 0.0.0.0 --port 8081 -ngl 99 --cpu-moe -np 2 -fa on --lazy-mode on -ot per_layer_token_embd=CPU --jinja -t 12 -b 2048 -ub 1024 --checkpoint-junction-min 512 --checkpoint-every 2048 -ctk q8_0 -ctv q8_0 --moe-cache-cpu-share 0.9 -kvu -c 98304 --load-mode none --cache-ram 1024 -ctxcp 8 --spec-type draft-mtp,ngram-map-k -ctkd q4_0 -ctvd q4_0 --spec-draft-n-max 2 --spec-draft-n-ubatch 256 --moe-cache-mib 2024
+D: up, vram 7469 MiB, swap used 1105 MiB, mem available 5670 MiB
+D: 47 / 51
+D: swap used 1104 MiB, mem available 3736 MiB, vram 7691 MiB
+swap used at the end 1104 MiB (start 1102)
+qwen4-server: {"status":"ok"}
+| | A | B | C | D |
+|---|---|---|---|---|
+| **Coding**: HumanEval pass (greedy) | 38 / 41 | 38 / 41 | 38 / 41 | 37 / 41 |
+| **Maths**: GSM8K pass (greedy) | 46 / 51 | 23 / 26 | 46 / 51 | 47 / 51 |
+| **Agent**: OpenCode deletion edit correct | 6 / 6 | — | 6 / 6 | 6 / 6 |
+| **Agent**: simple delete edit correct | 2 / 2 | — | 2 / 2 | 2 / 2 |
+| decode chat tok/s | 30.0 | 50.5 | 50.5 | 55.2 |
+| decode code tok/s | 28.9 | 50.3 | 53.4 | 59.6 |
+| decode edit tok/s | 25.8 | 89.2 | 78.9 | 122.8 |
+| HumanEval answer tok/s | 23.5 | 49.2 | 69.0 | 87.2 |
+| GSM8K answer tok/s | 24.4 | 49.0 | 57.3 | 62.2 |
+| tokens per HumanEval answer | 194 | 194 | 193 | 196 |
+| tokens per GSM8K answer | 245 | 159.0 | 194 | 219 |
+| seconds per HumanEval answer | 10.45 | 5.14 | 4.0 | 3.04 |
+| prompt new4k s | 12.6 | 8.05 | 9.84 | 6.08 |
+| prompt agent s | 8.25 | 4.27 | 5.38 | 3.06 |
+| prompt agent-replay s | 11.1 | 6.68 | 7.55 | 7.5 |
+done 2026-12-08 11:14:19

@@ -1,0 +1,8 @@
+mc2400 --spec-type draft-mtp,ngram-map-k -ctkd q8_0 -ctvd q8_0 --spec-draft-n-max 2: DID NOT START
+mc2200 --spec-type draft-mtp,ngram-map-k -ctkd q8_0 -ctvd q8_0 --spec-draft-n-max 2: DID NOT START
+mc2000 --spec-type draft-mtp,ngram-map-k -ctkd q8_0 -ctvd q8_0 --spec-draft-n-max 2: DID NOT START
+mc1800: CRASHED IN THE PROBE
+mc1500: up with MTP, vram 7589 MiB
+live (mc2700 --spec-type ngram-map-k): vram 7811 MiB
+ngram-mc1500 (mc1500 --spec-type ngram-map-k): vram 6581 MiB
+mtp1 (mc1500 --spec-type draft-mtp,ngram-map-k -ctkd q8_0 -ctvd q8_0 --spec-draft-n-max 1): vram 7617 MiB

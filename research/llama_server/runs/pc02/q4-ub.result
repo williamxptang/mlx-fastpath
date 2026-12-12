@@ -1,0 +1,13 @@
+build -b 2048 -ub 512 --moe-cache-mib 1300: up after 33s
+q4-ub512-mc1300-r6 vram 7677 MiB
+build -b 2048 -ub 1024 --moe-cache-mib 1300: up after 17s
+q4-ub1024-mc1300-r6 vram 7797 MiB
+build -b 2048 -ub 2048 --moe-cache-mib 1300: DID NOT START
+0.24.223.898 I srv    operator(): operator(): cleaning up before exit...
+0.24.224.668 E srv  server_run_i: exiting due to model loading error
+fp-bench.service: Main process exited, code=exited, status=1/FAILURE
+fp-bench.service: Failed with result 'exit-code'.
+fp-bench.service: Consumed 8.089s CPU time over 25.990s wall clock time, 7.8G memory peak.
+build -b 2048 -ub 2048 --moe-cache-mib 500: up after 27s
+q4-ub2048-mc500-r6 vram 7531 MiB
+done

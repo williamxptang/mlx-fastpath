@@ -1,0 +1,18 @@
+
+[slow] Qwen3.5-2B-OptiQ-4bit: prefill 37.17 s -> 0.141 s, cache 208 MB in 1 entries, {'peak_footprint_gb': 3.83, 'swap_growth_gb': 0.0}
+.
+=============================== warnings summary ===============================
+tests/test_model_slow.py:13
+  <scratch>/prefix-cache/tests/test_model_slow.py:13: PytestUnknownMarkWarning: Unknown pytest.mark.slow - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    pytestmark = [pytest.mark.slow,
+
+tests/test_model_slow.py::test_prompt_cache_answers_a_repeated_long_prompt_at_once
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+tests/test_model_slow.py::test_prompt_cache_answers_a_repeated_long_prompt_at_once
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 deselected, 3 warnings in 46.85s
+<sys>:0: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+exit=0

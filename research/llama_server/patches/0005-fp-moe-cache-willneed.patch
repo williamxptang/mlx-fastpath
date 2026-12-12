@@ -1,0 +1,64 @@
+From 86877280623aa1dee2384e046327ca412c9a7bb0 Mon Sep 17 00:00:00 2001
+From: WilliamXP <238735355+williamxptang@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 01:59:21 +0800
+Subject: [PATCH] moe-cache: LLAMA_MOE_CACHE_WILLNEED=1 reads the missed
+ experts of a layer ahead with MADV_WILLNEED (Patch D)
+
+---
+ src/llama-moe-cache.cpp | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
+diff --git a/src/llama-moe-cache.cpp b/src/llama-moe-cache.cpp
+index 709c9c5..044727d 100644
+--- a/src/llama-moe-cache.cpp
++++ b/src/llama-moe-cache.cpp
+@@ -794,6 +794,10 @@ struct llama_moe_cache::impl {
+     std::unique_ptr<moe_cache_reader> reader;
+     std::vector<moe_cache_reader::range> uploads;
+ 
++    // LLAMA_MOE_CACHE_WILLNEED=1: madvise(MADV_WILLNEED) the host experts a lookup misses, see lookup()
++    bool willneed = false;
++    llama_memory_ranges prefetch;
++
+     // LLAMA_MOE_CACHE_TRACE: the selected experts of each slot lookup, for a simulator of the cache
+     FILE * trace = nullptr;
+ 
+@@ -1130,7 +1134,11 @@ struct llama_moe_cache::impl {
+         if (env_direct_io != nullptr && *env_direct_io != '\0') {
+             direct_io = atoi(env_direct_io) != 0;
+         }
++        if (const char * env = getenv("LLAMA_MOE_CACHE_WILLNEED"); env != nullptr && *env != '\0') {
++            willneed = atoi(env) != 0;
++        }
+         if (mapped > 0 && !no_alloc) {
++            LLAMA_LOG_INFO("%s: missed experts read ahead (MADV_WILLNEED) %s\n", __func__, willneed ? "on" : "off");
+             LLAMA_LOG_INFO("%s: %.2f GiB of mmap'd host experts, %.2f GiB of memory available, direct I/O %s%s\n", __func__,
+                 mapped/1024.0/1024.0/1024.0, mem_avail/1024.0/1024.0/1024.0, direct_io ? "on" : "off",
+                 env_direct_io != nullptr && *env_direct_io != '\0' ? " (LLAMA_MOE_CACHE_DIRECT_IO)" : "");
+@@ -1369,6 +1377,23 @@ struct llama_moe_cache::impl {
+             }
+         }
+ 
++        // the lazy expert ranges are mapped MADV_RANDOM, so a page fault on them gets no readahead: when the page cache does
++        // not hold the missed experts, the CPU threads and the uploads would read them one 4 KiB fault at a time
++        // with willneed, the kernel starts reading all of them now, in large requests, before they are touched
++        // pages already in RAM cost a lookup; what is computed does not change
++        if (willneed && (!fills.empty() || !cpu.empty())) {
++            prefetch.clear();
++            for (const ggml_tensor * w : l.experts) {
++                const size_t expert_size = w->nb[2];
++                for (const auto * misses : { &fills, &cpu }) {
++                    for (const auto & f : *misses) {
++                        prefetch.push_back({ (const uint8_t *) w->data + f.expert*expert_size, expert_size });
++                    }
++                }
++            }
++            llama_prefetch(prefetch);
++        }
++
+         // upload the missing experts, consecutive experts going to consecutive slots are uploaded together
+         size_t bytes = 0;
+         for (size_t ip = 0; ip < l.experts.size(); ++ip) {
+-- 
+2.53.0
+

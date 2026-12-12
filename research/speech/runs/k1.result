@@ -1,0 +1,9 @@
+start 2026-12-10 01:10:27, build <pc>/EVO/llama.cpp/speech/Breeze-TTS-2.cpp-fp/build-fp, commit 5287e63 + 0 changed files
+dump: 10 samples, 0 failed, 28750464 bytes of frames
+f16: backend CUDA0, merged_qkv 0 (stacked weights no), one_attn 0 2538 frames 
+q8: backend CUDA0, merged_qkv 0 (stacked weights no), one_attn 0 2538 frames 
+q8-again: backend CUDA0, merged_qkv 0 (stacked weights no), one_attn 0 2538 frames 
+q8-qkv: backend CUDA0, merged_qkv 1 (stacked weights yes), one_attn 0 2538 frames 
+q8-attn: backend CUDA0, merged_qkv 1 (stacked weights yes), one_attn 1 2538 frames 
+verdicts: {'qkv': 'PASS', 'attn': 'FAIL'}
+done 2026-12-10 01:17:08

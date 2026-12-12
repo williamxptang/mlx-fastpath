@@ -1,0 +1,77 @@
+start 2026-12-08 12:05:17, swap used 1103 MiB, RAM available 5695 MiB
+lean-np2: up, vram 7425 MiB, RAM available 27158 MiB, swap 1103 MiB
+lean-np2 k=1 rep=0: agg 44.8 tok/s, per request median 52.4 min 52.4, wall 11.44 s, errors 0
+lean-np2 k=1 rep=1: agg 56.8 tok/s, per request median 57.7 min 57.7, wall 9.01 s, errors 0
+lean-np2 k=2 rep=0: agg 45.9 tok/s, per request median 43.6 min 23.2, wall 22.31 s, errors 0
+lean-np2 k=2 rep=1: agg 61.2 tok/s, per request median 48.3 min 31.0, wall 16.74 s, errors 0
+lean-np2: SURVIVED the busy 60k probe; doc60k 61688 tokens 122.479 s; others (4.0, 'agg tok/s', 0, 'errors') ; after edit 74.4, code 42.4
+lean-np2: lowest RAM available 24114 MiB, highest VRAM 7621 MiB, swap 1103 MiB
+lean-np3: up, vram 7485 MiB, RAM available 26925 MiB, swap 1103 MiB
+lean-np3 k=1 rep=0: agg 46.9 tok/s, per request median 54.5 min 54.5, wall 10.91 s, errors 0
+lean-np3 k=1 rep=1: agg 58.2 tok/s, per request median 59.1 min 59.1, wall 8.79 s, errors 0
+lean-np3 k=2 rep=0: agg 45.3 tok/s, per request median 44.7 min 22.9, wall 22.58 s, errors 0
+lean-np3 k=2 rep=1: agg 65.8 tok/s, per request median 50.6 min 33.5, wall 15.57 s, errors 0
+lean-np3 k=3 rep=0: agg 60.8 tok/s, per request median 22.8 min 21.7, wall 25.25 s, errors 0
+lean-np3 k=3 rep=1: agg 63.1 tok/s, per request median 22.6 min 21.9, wall 24.35 s, errors 0
+lean-np3: SURVIVED the busy 60k probe; doc60k 61701 tokens 141.628 s; others (6.8, 'agg tok/s', 0, 'errors') ; after edit 71.7, code 63.5
+lean-np3: lowest RAM available 23346 MiB, highest VRAM 7697 MiB, swap 1104 MiB
+lean-np4: up, vram 7597 MiB, RAM available 26799 MiB, swap 1104 MiB
+lean-np4 k=1 rep=0: agg 46.6 tok/s, per request median 54.5 min 54.5, wall 10.98 s, errors 0
+lean-np4 k=1 rep=1: agg 58.0 tok/s, per request median 58.9 min 58.9, wall 8.82 s, errors 0
+lean-np4 k=2 rep=0: agg 45.3 tok/s, per request median 44.7 min 22.9, wall 22.61 s, errors 0
+lean-np4 k=2 rep=1: agg 65.8 tok/s, per request median 50.7 min 33.5, wall 15.56 s, errors 0
+lean-np4 k=4 rep=0: agg 66.2 tok/s, per request median 18.1 min 17.8, wall 30.95 s, errors 0
+lean-np4 k=4 rep=1: agg 67.4 tok/s, per request median 18.7 min 17.6, wall 30.38 s, errors 0
+lean-np4: SURVIVED the busy 60k probe; doc60k 61701 tokens 141.932 s; others (9.7, 'agg tok/s', 0, 'errors') ; after edit 73.7, code 57.0
+lean-np4: lowest RAM available 23053 MiB, highest VRAM 7809 MiB, swap 1105 MiB
+lean-np6: DID NOT START: fp-bench.service: Main process exited, code=exited, status=1/FAILURE fp-bench.service: Failed with result 'exit-code'. 
+lean-np6: retry with MoE cache 1724 MiB
+lean-np6-mc1724: up, vram 7803 MiB, RAM available 26939 MiB, swap 1105 MiB
+lean-np6-mc1724 k=1 rep=0: agg 0.0 tok/s, per request median None min None, wall 1.61 s, errors 1
+lean-np6-mc1724 k=1 rep=1: agg 0.0 tok/s, per request median None min None, wall 0.0 s, errors 1
+lean-np6-mc1724 k=2 rep=0: agg 0.0 tok/s, per request median None min None, wall 0.0 s, errors 2
+lean-np6-mc1724 k=2 rep=1: agg 0.0 tok/s, per request median None min None, wall 0.0 s, errors 2
+lean-np6-mc1724 k=4 rep=0: agg 0.0 tok/s, per request median None min None, wall 0.0 s, errors 4
+lean-np6-mc1724 k=4 rep=1: agg 0.0 tok/s, per request median None min None, wall 0.0 s, errors 4
+lean-np6-mc1724 k=6 rep=0: agg 0.0 tok/s, per request median None min None, wall 0.0 s, errors 6
+lean-np6-mc1724 k=6 rep=1: agg 0.0 tok/s, per request median None min None, wall 0.0 s, errors 6
+lean-np6-mc1724: DIED in the busy 60k probe: 0.06.509.573 E CUDA error: out of memory fp-bench.service: Failed with result 'core-dump'. 
+fast-np2: up, vram 7469 MiB, RAM available 5718 MiB, swap 1105 MiB
+fast-np2 k=1 rep=0: agg 48.8 tok/s, per request median 55.9 min 55.9, wall 10.49 s, errors 0
+fast-np2 k=1 rep=1: agg 59.5 tok/s, per request median 60.5 min 60.5, wall 8.6 s, errors 0
+fast-np2 k=2 rep=0: agg 56.1 tok/s, per request median 61.9 min 28.5, wall 18.25 s, errors 0
+fast-np2 k=2 rep=1: agg 73.9 tok/s, per request median 63.9 min 40.0, wall 13.85 s, errors 0
+fast-np2: SURVIVED the busy 60k probe; doc60k 61701 tokens 88.868 s; others (5.3, 'agg tok/s', 0, 'errors') ; after edit 121.3, code 66.0
+fast-np2: lowest RAM available 3101 MiB, highest VRAM 7679 MiB, swap 1105 MiB
+fast-np3: up, vram 7527 MiB, RAM available 5662 MiB, swap 1105 MiB
+fast-np3 k=1 rep=0: agg 49.6 tok/s, per request median 57.1 min 57.1, wall 10.32 s, errors 0
+fast-np3 k=1 rep=1: agg 60.6 tok/s, per request median 61.6 min 61.6, wall 8.46 s, errors 0
+fast-np3 k=2 rep=0: agg 56.8 tok/s, per request median 62.2 min 28.9, wall 18.02 s, errors 0
+fast-np3 k=2 rep=1: agg 79.4 tok/s, per request median 69.4 min 40.7, wall 12.89 s, errors 0
+fast-np3 k=3 rep=0: agg 71.6 tok/s, per request median 25.8 min 25.0, wall 21.46 s, errors 0
+fast-np3 k=3 rep=1: agg 71.9 tok/s, per request median 26.4 min 25.2, wall 21.37 s, errors 0
+fast-np3: SURVIVED the busy 60k probe; doc60k 61701 tokens 96.933 s; others (9.9, 'agg tok/s', 0, 'errors') ; after edit 118.4, code 65.8
+fast-np3: lowest RAM available 3078 MiB, highest VRAM 7739 MiB, swap 1105 MiB
+fast-np4: up, vram 7639 MiB, RAM available 5564 MiB, swap 1105 MiB
+fast-np4 k=1 rep=0: agg 49.2 tok/s, per request median 57.1 min 57.1, wall 10.41 s, errors 0
+fast-np4 k=1 rep=1: agg 60.3 tok/s, per request median 61.3 min 61.3, wall 8.49 s, errors 0
+fast-np4 k=2 rep=0: agg 0.0 tok/s, per request median None min None, wall 0.86 s, errors 2
+fast-np4 k=2 rep=1: agg 0.0 tok/s, per request median None min None, wall 0.0 s, errors 2
+fast-np4 k=4 rep=0: agg 0.0 tok/s, per request median None min None, wall 0.0 s, errors 4
+fast-np4 k=4 rep=1: agg 0.0 tok/s, per request median None min None, wall 0.0 s, errors 4
+fast-np4: DIED in the busy 60k probe: /opt/llama/llama.cpp/ggml/src/ggml-cuda/ggml-cuda.cu:117: CUDA error 1.19.327.939 E CUDA error: out of memory 
+fast-np4: retry with MoE cache 1724 MiB
+fast-np4-mc1724: up, vram 7339 MiB, RAM available 5512 MiB, swap 1104 MiB
+fast-np4-mc1724 k=1 rep=0: agg 52.3 tok/s, per request median 61.0 min 61.0, wall 9.8 s, errors 0
+fast-np4-mc1724 k=1 rep=1: agg 61.4 tok/s, per request median 62.4 min 62.4, wall 8.34 s, errors 0
+fast-np4-mc1724 k=2 rep=0: agg 58.3 tok/s, per request median 62.3 min 29.6, wall 17.56 s, errors 0
+fast-np4-mc1724 k=2 rep=1: agg 78.2 tok/s, per request median 68.8 min 40.0, wall 13.1 s, errors 0
+fast-np4-mc1724 k=4 rep=0: agg 74.1 tok/s, per request median 20.3 min 19.8, wall 27.63 s, errors 0
+fast-np4-mc1724 k=4 rep=1: agg 71.4 tok/s, per request median 19.6 min 19.1, wall 28.68 s, errors 0
+fast-np4-mc1724: SURVIVED the busy 60k probe; doc60k 61707 tokens 98.113 s; others (13.5, 'agg tok/s', 0, 'errors') ; after edit 115.2, code 63.3
+fast-np4-mc1724: lowest RAM available 2836 MiB, highest VRAM 7537 MiB, swap 1103 MiB
+fast-np6: DID NOT START: fp-bench.service: Main process exited, code=exited, status=1/FAILURE fp-bench.service: Failed with result 'exit-code'. 
+fast-np6: retry with MoE cache 1724 MiB
+fast-np6-mc1724: DID NOT START: fp-bench.service: Main process exited, code=exited, status=1/FAILURE fp-bench.service: Failed with result 'exit-code'. 
+restore: starting fast ... mode: fast (active), health: {"status":"ok"} RAM available 5691 MiB swap used 1103 MiB VRAM 7469 MiB 
+done 2026-12-08 12:38:28
